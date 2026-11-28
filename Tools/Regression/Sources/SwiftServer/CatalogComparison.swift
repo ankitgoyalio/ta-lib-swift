@@ -7,6 +7,7 @@ struct StreamBinding: Sendable {
     var inputAliases: [String: String] = [:]
     let comparison: ComparisonLane
     let lookback: @Sendable (CalculationContext, WireFields) throws -> Int
+    var candleDisplayShift: (@Sendable (CalculationContext, WireFields) throws -> Int)? = nil
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
 
     func context(for params: Parameters) throws -> CalculationContext {
@@ -61,7 +62,6 @@ func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: St
     let context = try binding.context(for: request.params)
     let metadata = try require(context.metadata(for: identifier))
     let count = try require(request.params.gen_n)
-    let lookback = try binding.lookback(context, request.fields)
     let arguments = try request.params.corpusArguments()
     let parameters = try request.fields.parameters(metadata)
     let optionArguments = try metadata.parameters.map { parameter in
@@ -70,11 +70,34 @@ func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: St
         case let .real(value): String(value)
         }
     }
+    let referenceArguments = [identifier] + arguments
+    let settingsAndOptions = [String(request.params.unstablePeriod ?? 0)] + optionArguments
+    let lookback: Int
+    do {
+        lookback = try binding.lookback(context, request.fields)
+    } catch let error as CalculationError {
+        guard case .invalidParameter = error,
+              try runReference(referenceArguments + ["0"] + settingsAndOptions) == ["invalid parameters"]
+        else { throw error }
+
+        // The stream's typed enum cannot represent an out-of-list value.
+        // Confirm that the same options also fail through dynamic batch.
+        let inputs = Dictionary(uniqueKeysWithValues: metadata.inputs.map { series in
+            let zero: NumericSeries = series.kind == .real ? .real([0]) : .integer([0])
+            return (series.name, zero)
+        })
+        do {
+            _ = try context.calculate(identifier, inputs: inputs, parameters: parameters)
+        } catch let batchError as CalculationError where batchError == error {
+            return ["retCode": retCode(error), "openRejects": 1, "ok": 1, "peek_ok": 1, "legs": 0]
+        }
+        throw ServerError.catalogMismatch("\(identifier) accepted options its stream rejects")
+    }
     var checks = StreamChecks()
     let comparison = binding.comparison
     for extra in [0, 17] {
         let lines = try runReference(
-            [identifier] + arguments + [String(extra), String(request.params.unstablePeriod ?? 0)] + optionArguments
+            referenceArguments + [String(extra)] + settingsAndOptions
         )
         if lines.first == "short \(lookback)" { continue }
         let leg = try ReplayLeg(lines: lines, count: count, metadata: metadata)

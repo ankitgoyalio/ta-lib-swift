@@ -10,12 +10,20 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
         match statement {
             Statement::Comment(_) => {},
             Statement::Block { body: inner } => source.push_str(&body(inner, indent, helpers)?),
-            Statement::VarDecl { var_type: VarType::Integer | VarType::Index | VarType::Real, name, init: Some(value) } => {
-                source.push_str(&format!("{indent}let {name} = {}\n", expression(value, helpers)?));
+            Statement::VarDecl { var_type, name, init } => {
+                let ty = match var_type {
+                    VarType::Integer | VarType::Index => "Int",
+                    VarType::Real => "Double",
+                    _ => return Err(format!("unsupported Lookback variable type {var_type:?}")),
+                };
+                source.push_str(&format!("{indent}let {name}: {ty}"));
+                if let Some(value) = init {
+                    source.push_str(&format!(" = {}", expression(value, helpers)?));
+                }
+                source.push('\n');
             },
-            Statement::VarDecl { init: None, .. } => {},
             Statement::Assign { target: Expr::Var(name), value, compound: false } => {
-                source.push_str(&format!("{indent}let {name} = {}\n", expression(value, helpers)?));
+                source.push_str(&format!("{indent}{name} = {}\n", expression(value, helpers)?));
             },
             Statement::Return { value: Some(value) } => {
                 source.push_str(&format!("{indent}return {}\n", expression(value, helpers)?));

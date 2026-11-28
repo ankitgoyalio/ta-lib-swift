@@ -10,7 +10,8 @@ extension CalculationContext {
     }
 
     func resolvedKAMALookback(_ optInTimePeriod: Int) -> Int {
-        let root = Int(Darwin.sqrt(Double(optInTimePeriod)))
+        let root: Int
+        root = Int(Darwin.sqrt(Double(optInTimePeriod)))
         if (optInTimePeriod == 1) {
             return resolvedStabilization(for: .kama, precision4: 0, precision8: 0)
         }

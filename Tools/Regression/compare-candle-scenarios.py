@@ -13,6 +13,7 @@ PATTERN_CASE = re.compile(
     r'pb_reset\(\);\s*(build_\w+)\(\);\s*e\s*=\s*pb_check_mcdc(_p)?\('
     r'"(CDL\w+)",\s*TA_\w+,\s*(?:([0-9.]+),\s*)?(cond_\w+)\)'
 )
+CONFIRMING_PATTERNS = {"CDLHIKKAKE", "CDLHIKKAKEMOD"}
 
 
 def compile_reference(upstream, library, functions, work):
@@ -35,7 +36,8 @@ def compile_reference(upstream, library, functions, work):
         *(f"-I{directory}" for directory in include),
         Path(__file__).with_name("candle_scenarios.c"), library, "-o", executable,
     ], check=True)
-    return subprocess.check_output([executable], text=True).splitlines()
+    confirmations = sorted(CONFIRMING_PATTERNS.intersection(functions))
+    return subprocess.check_output([executable, *confirmations], text=True).splitlines()
 
 
 def request(server, method, params):
@@ -99,14 +101,17 @@ def compare(server, reference, functions):
             })
             if lookback.get("lookback") != case["lookback"]:
                 raise ValueError(f"{function} case {checked[function]} lookback: {lookback}, expected {case['lookback']}")
+            if lookback.get("displayShift") != case["shift"]:
+                raise ValueError(f"{function} case {checked[function]} Display Shift: {lookback}, expected {case['shift']}")
             checked[function] += 1
 
-    if any(count != 10 for count in checked.values()):
+    tape_counts = {name: 2 if name in CONFIRMING_PATTERNS else 1 for name in functions}
+    if any(count != 10 * tape_counts[name] for name, count in checked.items()):
         raise ValueError(f"Incomplete candle settings coverage: {checked}")
-    if any(count != (0 if name == "CDLDOJI" else 5) for name, count in streams.items()):
+    if any(count != (0 if name == "CDLDOJI" else 5 * tape_counts[name]) for name, count in streams.items()):
         raise ValueError(f"Incomplete candle stream settings coverage: {streams}")
     print(
-        f"Passed {sum(checked.values())} batch and Lookback legs and {sum(streams.values())} "
+        f"Passed {sum(checked.values())} batch, Lookback and Display Shift legs and {sum(streams.values())} "
         f"stream legs on pinned predicate tapes for {len(functions)} candlestick patterns"
     )
 

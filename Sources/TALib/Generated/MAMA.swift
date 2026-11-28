@@ -21,9 +21,12 @@ extension CalculationContext {
     }
 
     func resolvedMAMALookback(_ optInFastLimit: Double, _ optInSlowLimit: Double) -> Int {
-        let limit = ((optInFastLimit > optInSlowLimit) ? optInFastLimit : optInSlowLimit)
-        let count4 = Int(Darwin.ceil((20.0 / limit)))
-        let count8 = Int(Darwin.ceil((38.0 / limit)))
+        let limit: Double
+        let count4: Int
+        let count8: Int
+        limit = ((optInFastLimit > optInSlowLimit) ? optInFastLimit : optInSlowLimit)
+        count4 = Int(Darwin.ceil((20.0 / limit)))
+        count8 = Int(Darwin.ceil((38.0 / limit)))
         return (32 + resolvedStabilization(for: .mama, precision4: ((80 + (50 * 4)) + count4), precision8: ((80 + (50 * 8)) + count8)))
     }
 

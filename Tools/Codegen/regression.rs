@@ -69,6 +69,9 @@ impl Registration {
         let options = joined(sig.options.iter().map(|opt| format!("{}: {}", opt.label, read_option(opt))));
         let check = if sig.options.is_empty() { "" } else { "try " };
         writeln!(source, "            {check}context.{method}Lookback({options})\n        }},").unwrap();
+        if name.starts_with("CDL") {
+            writeln!(source, "        candleDisplayShift: {{ context, fields in\n            {check}context.{method}DisplayShift({options})\n        }},").unwrap();
+        }
         writeln!(source, "        replay: {{ context, fields, leg, comparison in").unwrap();
         for (index, input) in sig.inputs.iter().enumerate() {
             writeln!(source, "            let {} = try leg.inputs[{index}].{}Values()", input.name, input.kind).unwrap();
@@ -146,12 +149,21 @@ impl Registration {
         let option_args = if opts.is_empty() { String::new() } else { format!(", {opts}") };
         let result_vars = |prefix| joined(sig.outputs.iter().map(|o| format!("&{prefix}{}", o.name)));
         let values = joined(sig.outputs.iter().map(|o| format!("fill{}", o.name)));
-        writeln!(c, "    int lookback = TA_{name}_Lookback({opts});\n    REQUIRE(lookback >= 0);\n    int warmup = lookback + 1 + extra;\n    if (warmup >= count) {{\n        printf(\"short %d\\n\", lookback);\n        return EXIT_SUCCESS;\n    }}").unwrap();
+        let checks_enum = sig.options.iter().any(|option| option.default_case.is_some());
+        writeln!(c, "    int lookback = TA_{name}_Lookback({opts});").unwrap();
+        let warmup_validation = "    REQUIRE(lookback >= 0);\n    int warmup = lookback + 1 + extra;\n    if (warmup >= count) {\n        printf(\"short %d\\n\", lookback);\n        return EXIT_SUCCESS;\n    }";
+        if !checks_enum { writeln!(c, "{warmup_validation}").unwrap(); }
         for o in &sig.outputs {
             let ty = if o.kind == "integer" { "int" } else { "double" };
             writeln!(c, "    {ty} fill{}[count], current{}, forming{};", o.name, o.name, o.name).unwrap();
         }
         writeln!(c, "    int begin, produced;\n    TA_{name}_Stream *stream, *filled;").unwrap();
+        if checks_enum {
+            // The pinned driver includes an out-of-list selector. Confirm
+            // BAD_PARAM at all three C boundaries before accepting rejection.
+            writeln!(c, "    if (lookback < 0) {{\n        REQUIRE(TA_{name}(0, count - 1, {arrays}{option_args}, &begin, &produced, {values}) == TA_BAD_PARAM);\n        REQUIRE(TA_{name}_Open(&stream, {arrays}, count{option_args}, {}) == TA_BAD_PARAM && !stream);\n        REQUIRE(TA_{name}_OpenAndFill(&filled, {arrays}, count{option_args}, &begin, &produced, {values}) == TA_BAD_PARAM && !filled);\n        puts(\"invalid parameters\");\n        return EXIT_SUCCESS;\n    }}", result_vars("current")).unwrap();
+            writeln!(c, "{warmup_validation}").unwrap();
+        }
         writeln!(c, "    CHECK(TA_{name}_Open(&stream, {arrays}, warmup{option_args}, {}));", result_vars("current")).unwrap();
         writeln!(c, "    CHECK(TA_{name}_OpenAndFill(&filled, {arrays}, count{option_args}, &begin, &produced, {values}));").unwrap();
         writeln!(c, "    int range_begin, range_count;").unwrap();

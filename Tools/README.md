@@ -131,7 +131,10 @@ warm-up history. The MACD replay compares all three outputs bit for bit.
 CDLDOJI checks integer outputs and offsets at default and custom settings,
 including a zero average period. The generated candlestick patterns also run
 the pinned predicate cases with five settings rows and exact Batch, Lookback,
-Open, OpenAndFill, Update and Peek checks. These fixtures use Python 3.
+Display Shift, Open, OpenAndFill, Update and Peek checks. The Hikkake
+confirmation tapes include a Batch range that starts at confirmation and a
+stream opened on the preceding detection. These fixtures use Python 3.
+
 The development adapter does not use C buffer capacity, single-precision entry
 points, or global configuration mutation. Swift's immutable settings and public
 validation are exercised through its calculation APIs. The patch is applied

@@ -10,7 +10,8 @@ extension CalculationContext {
     }
 
     func resolvedHMALookback(_ optInTimePeriod: Int) -> Int {
-        let sqrtPeriod = Int(Darwin.sqrt(Double(optInTimePeriod)))
+        let sqrtPeriod: Int
+        sqrtPeriod = Int(Darwin.sqrt(Double(optInTimePeriod)))
         return (resolvedWMALookback(optInTimePeriod) + resolvedWMALookback(sqrtPeriod))
     }
 

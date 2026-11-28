@@ -10,7 +10,8 @@ extension CalculationContext {
     }
 
     func resolvedTEMALookback(_ optInTimePeriod: Int) -> Int {
-        let retValue = resolvedEMALookback(optInTimePeriod)
+        let retValue: Int
+        retValue = resolvedEMALookback(optInTimePeriod)
         return (retValue * 3)
     }
 

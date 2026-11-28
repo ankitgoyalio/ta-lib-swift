@@ -11,7 +11,8 @@ extension CalculationContext {
     }
 
     func resolvedVIDYALookback(_ optInTimePeriod: Int, _ optInCMOPeriod: Int) -> Int {
-        let root = Int(Darwin.sqrt(Double(optInCMOPeriod)))
+        let root: Int
+        root = Int(Darwin.sqrt(Double(optInCMOPeriod)))
         if (optInTimePeriod == 1) {
             return resolvedStabilization(for: .vidya, precision4: 0, precision8: 0)
         }
