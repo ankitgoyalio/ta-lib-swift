@@ -2223,6 +2223,51 @@ static int replay_HT_DCPERIOD(int count, double data[6][count], int extra, int u
     return EXIT_SUCCESS;
 }
 
+static int replay_HT_DCPHASE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_DCPHASE, (unsigned int)unstable));
+    const double *inReal = data[3];
+    (void)options;
+    int lookback = TA_HT_DCPHASE_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_HT_DCPHASE_Stream *stream, *filled;
+    CHECK(TA_HT_DCPHASE_Open(&stream, inReal, warmup, &currentoutReal));
+    CHECK(TA_HT_DCPHASE_OpenAndFill(&filled, inReal, count, &begin, &produced, filloutReal));
+    int range_begin, range_count;
+    CHECK(TA_HT_DCPHASE_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_HT_DCPHASE_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_HT_DCPHASE_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_HT_DCPHASE_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_HT_DCPHASE_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_HT_DCPHASE_Close(stream));
+    CHECK(TA_HT_DCPHASE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static int replay_HT_PHASOR(int count, double data[6][count], int extra, int unstable, char **options)
 {
     CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_PHASOR, (unsigned int)unstable));
@@ -2271,6 +2316,102 @@ static int replay_HT_PHASOR(int count, double data[6][count], int extra, int uns
     }
     CHECK(TA_HT_PHASOR_Close(stream));
     CHECK(TA_HT_PHASOR_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_HT_SINE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_SINE, (unsigned int)unstable));
+    const double *inReal = data[3];
+    (void)options;
+    int lookback = TA_HT_SINE_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutSine[count], currentoutSine, formingoutSine;
+    double filloutLeadSine[count], currentoutLeadSine, formingoutLeadSine;
+    int begin, produced;
+    TA_HT_SINE_Stream *stream, *filled;
+    CHECK(TA_HT_SINE_Open(&stream, inReal, warmup, &currentoutSine, &currentoutLeadSine));
+    CHECK(TA_HT_SINE_OpenAndFill(&filled, inReal, count, &begin, &produced, filloutSine, filloutLeadSine));
+    int range_begin, range_count;
+    CHECK(TA_HT_SINE_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_HT_SINE_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutSine);
+    print_real(currentoutLeadSine);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutSine[i - begin]);
+            print_real(filloutLeadSine[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_HT_SINE_Peek(stream, inReal[i], &currentoutSine, &currentoutLeadSine));
+            print_real(currentoutSine);
+            print_real(currentoutLeadSine);
+            CHECK(TA_HT_SINE_Peek(stream, inReal[i - 1], &formingoutSine, &formingoutLeadSine));
+            print_real(formingoutSine);
+            print_real(formingoutLeadSine);
+            CHECK(TA_HT_SINE_Update(stream, inReal[i], &currentoutSine, &currentoutLeadSine));
+            print_real(currentoutSine);
+            print_real(currentoutLeadSine);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_HT_SINE_Close(stream));
+    CHECK(TA_HT_SINE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_HT_TRENDMODE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_TRENDMODE, (unsigned int)unstable));
+    const double *inReal = data[3];
+    (void)options;
+    int lookback = TA_HT_TRENDMODE_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_HT_TRENDMODE_Stream *stream, *filled;
+    CHECK(TA_HT_TRENDMODE_Open(&stream, inReal, warmup, &currentoutInteger));
+    CHECK(TA_HT_TRENDMODE_OpenAndFill(&filled, inReal, count, &begin, &produced, filloutInteger));
+    int range_begin, range_count;
+    CHECK(TA_HT_TRENDMODE_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_HT_TRENDMODE_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_HT_TRENDMODE_Peek(stream, inReal[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_HT_TRENDMODE_Peek(stream, inReal[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_HT_TRENDMODE_Update(stream, inReal[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_HT_TRENDMODE_Close(stream));
+    CHECK(TA_HT_TRENDMODE_Close(filled));
     return EXIT_SUCCESS;
 }
 
@@ -3840,6 +3981,52 @@ static int replay_SWAK_2PHP(int count, double data[6][count], int extra, int uns
     return EXIT_SUCCESS;
 }
 
+static int replay_SWAK_BP(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_SWAK_BP, (unsigned int)unstable));
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    double optInDelta = strtod(options[1], NULL);
+    int lookback = TA_SWAK_BP_Lookback(optInTimePeriod, optInDelta);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_SWAK_BP_Stream *stream, *filled;
+    CHECK(TA_SWAK_BP_Open(&stream, inReal, warmup, optInTimePeriod, optInDelta, &currentoutReal));
+    CHECK(TA_SWAK_BP_OpenAndFill(&filled, inReal, count, optInTimePeriod, optInDelta, &begin, &produced, filloutReal));
+    int range_begin, range_count;
+    CHECK(TA_SWAK_BP_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_SWAK_BP_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_SWAK_BP_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_SWAK_BP_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_SWAK_BP_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_SWAK_BP_Close(stream));
+    CHECK(TA_SWAK_BP_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static int replay_SWAK_HP(int count, double data[6][count], int extra, int unstable, char **options)
 {
     CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_SWAK_HP, (unsigned int)unstable));
@@ -4259,7 +4446,10 @@ static const ReplayRegistration stream_registration[] = {
     { "FLOOR", 0, replay_FLOOR },
     { "HA", 0, replay_HA },
     { "HT_DCPERIOD", 0, replay_HT_DCPERIOD },
+    { "HT_DCPHASE", 0, replay_HT_DCPHASE },
     { "HT_PHASOR", 0, replay_HT_PHASOR },
+    { "HT_SINE", 0, replay_HT_SINE },
+    { "HT_TRENDMODE", 0, replay_HT_TRENDMODE },
     { "KURTOSIS", 1, replay_KURTOSIS },
     { "LINEARREG", 1, replay_LINEARREG },
     { "LINEARREG_ANGLE", 1, replay_LINEARREG_ANGLE },
@@ -4294,6 +4484,7 @@ static const ReplayRegistration stream_registration[] = {
     { "SUB", 0, replay_SUB },
     { "SUM", 1, replay_SUM },
     { "SWAK_2PHP", 1, replay_SWAK_2PHP },
+    { "SWAK_BP", 2, replay_SWAK_BP },
     { "SWAK_HP", 1, replay_SWAK_HP },
     { "TAN", 0, replay_TAN },
     { "TANH", 0, replay_TANH },

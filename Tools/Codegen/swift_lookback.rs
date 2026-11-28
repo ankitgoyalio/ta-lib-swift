@@ -2,7 +2,7 @@
 // the parent kernel. Validation remains in the generated public lookback.
 use ta_codegen_lib::backends::builtins::unstable_level_counts;
 use ta_codegen_lib::helper_registry::{try_inline_expr, HelperRegistry};
-use ta_codegen_lib::ir::{Expr, Statement};
+use ta_codegen_lib::ir::{Expr, Statement, VarType};
 
 pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) -> Result<String, String> {
     let mut source = String::new();
@@ -10,6 +10,21 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
         match statement {
             Statement::Comment(_) => {},
             Statement::Block { body: inner } => source.push_str(&body(inner, indent, helpers)?),
+            Statement::VarDecl { var_type, name, init } => {
+                let ty = match var_type {
+                    VarType::Integer | VarType::Index => "Int",
+                    VarType::Real => "Double",
+                    _ => return Err(format!("unsupported Lookback variable type {var_type:?}")),
+                };
+                source.push_str(&format!("{indent}let {name}: {ty}"));
+                if let Some(value) = init {
+                    source.push_str(&format!(" = {}", expression(value, helpers)?));
+                }
+                source.push('\n');
+            },
+            Statement::Assign { target: Expr::Var(name), value, compound: false } => {
+                source.push_str(&format!("{indent}{name} = {}\n", expression(value, helpers)?));
+            },
             Statement::Return { value: Some(value) } => {
                 source.push_str(&format!("{indent}return {}\n", expression(value, helpers)?));
             },

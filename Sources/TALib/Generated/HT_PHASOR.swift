@@ -126,6 +126,7 @@ extension FunctionDefinition {
     }
 }
 
+// Both pinned outputs belong to the same transform step and Output Offset.
 struct HT_PHASORKernel: CycleKernel {
     let lookback: Int
     private var transform = HilbertTransform(firstTransformIndex: 12)

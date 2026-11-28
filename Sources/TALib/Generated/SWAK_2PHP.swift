@@ -122,6 +122,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned Loop seeds its two input delays from the first observation
+// and starts its output delays at zero because the numerator cancels DC.
 struct SWAK_2PHPKernel: CycleKernel {
     let lookback: Int
     private var filter: TwoPoleFilter

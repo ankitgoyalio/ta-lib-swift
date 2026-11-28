@@ -1,0 +1,21 @@
+// The pinned Loop starts the phase history after 34 WMA steps.
+struct HT_DCPHASEKernel: CycleKernel {
+    let lookback: Int
+    private var transform = HilbertTransform(firstTransformIndex: 37)
+    private var phase = DominantCyclePhase()
+
+    init(context: CalculationContext) {
+        lookback = context.resolvedHT_DCPHASELookback()
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], range: ClosedRange<Int>) -> [Double] {
+        var kernel = Self(context: context)
+        return kernel.replay(inReal, range: range)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        guard let sample = transform.update(price: inReal, index: index) else { return nil }
+        let value = phase.update(sample)
+        return index >= lookback ? value : nil
+    }
+}

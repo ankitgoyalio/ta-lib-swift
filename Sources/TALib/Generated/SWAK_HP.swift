@@ -122,6 +122,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned Loop seeds from the first observation and skips only the
+// configured stabilization before publishing results.
 struct SWAK_HPKernel: CycleKernel {
     let lookback: Int
     private let inputGain: Double

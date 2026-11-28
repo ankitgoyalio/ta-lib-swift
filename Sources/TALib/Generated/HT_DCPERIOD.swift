@@ -115,6 +115,7 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned Loop discards nine WMA steps after the three-bar WMA seed.
 struct HT_DCPERIODKernel: CycleKernel {
     let lookback: Int
     private var transform = HilbertTransform(firstTransformIndex: 12)
