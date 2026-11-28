@@ -1,0 +1,35 @@
+// Batch uses the pinned block scan; Stream ALT1 carries extrema indices.
+struct WILLRKernel: Sendable {
+    private var extrema: PriceExtrema
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        extrema = PriceExtrema(period: optInTimePeriod)
+    }
+
+    static func batch(context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+                      optInTimePeriod: Int, range: ClosedRange<Int>) -> [Double] {
+        let high = RollingExtrema.Direction.maximum.batch(inHigh, period: optInTimePeriod, range: range)
+        let low = RollingExtrema.Direction.minimum.batch(inLow, period: optInTimePeriod, range: range)
+        return range.enumerated().map { offset, index in value(high[offset], low[offset], inClose[index]) }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        let bounds = extrema.peek(high: inHigh, low: inLow, index: index)
+        return Self.value(bounds.high, bounds.low, inClose)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        extrema.update(high: inHigh, low: inLow, index: index).map {
+            Self.value($0.high, $0.low, inClose)
+        }
+    }
+
+    private static func value(_ high: Double, _ low: Double, _ close: Double) -> Double {
+        let range = high - low
+        if abs(range) <= 1e-14 * (abs(high) + abs(low)) { return 0 }
+        let raw = ((high - close) / range) * -100
+        if raw > 0 { return 0 }
+        if raw < -100 { return -100 }
+        return raw
+    }
+}

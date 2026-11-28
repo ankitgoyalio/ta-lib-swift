@@ -1,0 +1,55 @@
+// Batch uses the block extrema path; Stream ALT1 uses the rolling scan.
+// Both pass normalized Fast-K through two staged EMAs, then tanh.
+struct PSOKernel: Sendable {
+    private var extrema: PriceExtrema
+    private var first: EMAKernel
+    private var second: EMAKernel
+    private let extremaLag: Int
+    private let emaLag: Int
+
+    init(context: CalculationContext, optInFastK_Period: Int, optInEMAPeriod: Int) {
+        extrema = PriceExtrema(period: optInFastK_Period)
+        extremaLag = optInFastK_Period - 1
+        emaLag = context.resolvedEMALookback(optInEMAPeriod)
+        first = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod)
+        second = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInFastK_Period: Int, optInEMAPeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        let emaLag = context.resolvedEMALookback(optInEMAPeriod)
+        let seed = range.lowerBound - 2 * emaLag
+        let stage = seed...range.upperBound
+        let high = RollingExtrema.Direction.maximum.batch(inHigh, period: optInFastK_Period, range: stage)
+        let low = RollingExtrema.Direction.minimum.batch(inLow, period: optInFastK_Period, range: stage)
+        let normalized = stage.enumerated().map { offset, index in
+            normalize(inClose[index], bounds: .init(high: high[offset], low: low[offset]))
+        }
+        let first = EMAKernel.batch(context: context, inReal: normalized, optInTimePeriod: optInEMAPeriod,
+                                    range: emaLag...(normalized.count - 1))
+        return EMAKernel.batch(context: context, inReal: first, optInTimePeriod: optInEMAPeriod,
+                                range: emaLag...(first.count - 1)).map { Darwin.tanh(0.5 * $0) }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        let bounds = extrema.peek(high: inHigh, low: inLow, index: index)
+        let first = first.peek(inReal: Self.normalize(inClose, bounds: bounds), index: index - extremaLag)
+        return Darwin.tanh(0.5 * second.peek(inReal: first, index: index - extremaLag - emaLag))
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        guard let bounds = extrema.update(high: inHigh, low: inLow, index: index),
+              let first = first.update(inReal: Self.normalize(inClose, bounds: bounds), index: index - extremaLag),
+              let second = second.update(inReal: first, index: index - extremaLag - emaLag) else { return nil }
+        return Darwin.tanh(0.5 * second)
+    }
+
+    private static func normalize(_ close: Double, bounds: PriceExtrema.Bounds) -> Double {
+        let range = bounds.high - bounds.low
+        if abs(range) <= 1e-14 * (abs(bounds.high) + abs(bounds.low)) { return 0 }
+        let fastK = ((close - bounds.low) / range) * 100
+        return 0.1 * (fastK - 50)
+    }
+}

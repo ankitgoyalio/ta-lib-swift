@@ -1,0 +1,41 @@
+// The pinned Loop staggers each EMA by its complete lookback and applies
+// one-bar rate of change after the third EMA has fully stabilized.
+struct TRIXKernel: MovingAverageKernel {
+    private var first: EMAKernel
+    private var second: EMAKernel
+    private var third: EMAKernel
+    private let lag: Int
+    private var previous: Double?
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        lag = context.resolvedEMALookback(optInTimePeriod)
+        first = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+        second = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+        third = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+                      range: ClosedRange<Int>) -> [Double] {
+        var state = Self(context: context, optInTimePeriod: optInTimePeriod)
+        return state.replay(inReal, range: range, lookback: context.resolvedTRIXLookback(optInTimePeriod))
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        let a = first.peek(inReal: inReal, index: index)
+        let b = second.peek(inReal: a, index: index - lag)
+        let c = third.peek(inReal: b, index: index - 2 * lag)
+        return Self.change(c, previous!)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        guard let a = first.update(inReal: inReal, index: index),
+              let b = second.update(inReal: a, index: index - lag),
+              let c = third.update(inReal: b, index: index - 2 * lag) else { return nil }
+        defer { previous = c }
+        return previous.map { Self.change(c, $0) }
+    }
+
+    private static func change(_ current: Double, _ previous: Double) -> Double {
+        previous != 0 ? ((current / previous) - 1) * 100 : 0
+    }
+}

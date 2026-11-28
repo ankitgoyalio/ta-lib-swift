@@ -1,0 +1,30 @@
+// The pinned Loop feeds close-to-close momentum and its magnitude through
+// two independently seeded EMA stages.
+struct TSIKernel: MovingAverageKernel {
+    private var smoothing: DoubleSmoothedRatio
+    private var previous = 0.0
+
+    init(context: CalculationContext, optInFirstPeriod: Int, optInSecondPeriod: Int) {
+        smoothing = DoubleSmoothedRatio(context: context, first: optInFirstPeriod, second: optInSecondPeriod)
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], optInFirstPeriod: Int,
+                      optInSecondPeriod: Int, range: ClosedRange<Int>) -> [Double] {
+        var state = Self(context: context, optInFirstPeriod: optInFirstPeriod, optInSecondPeriod: optInSecondPeriod)
+        return state.replay(inReal, range: range, lookback: context.resolvedTSILookback(optInFirstPeriod, optInSecondPeriod))
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        let change = inReal - previous
+        let (num, den) = smoothing.peek(change, abs(change), index: index - 1)
+        return den > 0 ? (100 * num) / den : 0
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { previous = inReal }
+        guard index > 0 else { return nil }
+        let change = inReal - previous
+        guard let (num, den) = smoothing.update(change, abs(change), index: index - 1) else { return nil }
+        return den > 0 ? (100 * num) / den : 0
+    }
+}

@@ -27,7 +27,7 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
                 }
                 source.push('\n');
             },
-            Statement::Assign { target: Expr::Var(name), value, compound: false } => {
+            Statement::Assign { target: Expr::Var(name), value, .. } => {
                 source.push_str(&format!("{indent}{name} = {}\n", expression(value, helpers)?));
             },
             Statement::Return { value: Some(value) } => {
@@ -48,7 +48,7 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
     Ok(source)
 }
 
-fn writes(statements: &[Statement], name: &str) -> usize {
+pub fn writes(statements: &[Statement], name: &str) -> usize {
     statements.iter().map(|statement| match statement {
         Statement::Assign { target: Expr::Var(target), .. } if target == name => 1,
         Statement::Block { body } => writes(body, name),

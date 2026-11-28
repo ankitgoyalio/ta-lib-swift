@@ -1,0 +1,70 @@
+// The pinned Loop aligns the two EMA seeds at the first MACD-line bar.
+// Two block-window stochastic stages hold their last fraction on a flat window.
+struct STCKernel: MovingAverageKernel {
+    private var fast: EMAKernel
+    private var slow: EMAKernel
+    private var first: Stage
+    private var second: Stage
+    private let fastSeed: Int
+    private let lookback: Int
+
+    init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int, optInCyclePeriod: Int) {
+        let fastPeriod = min(optInFastPeriod, optInSlowPeriod)
+        let slowPeriod = max(optInFastPeriod, optInSlowPeriod)
+        fastSeed = context.resolvedEMALookback(slowPeriod) - context.resolvedEMALookback(fastPeriod)
+        lookback = context.resolvedSTCLookback(fastPeriod, slowPeriod, optInCyclePeriod)
+        fast = EMAKernel(context: context, optInTimePeriod: fastPeriod)
+        slow = EMAKernel(context: context, optInTimePeriod: slowPeriod)
+        first = Stage(period: optInCyclePeriod)
+        second = Stage(period: optInCyclePeriod)
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], optInFastPeriod: Int,
+                      optInSlowPeriod: Int, optInCyclePeriod: Int, range: ClosedRange<Int>) -> [Double] {
+        var state = Self(context: context, optInFastPeriod: optInFastPeriod,
+                         optInSlowPeriod: optInSlowPeriod, optInCyclePeriod: optInCyclePeriod)
+        return state.replay(inReal, range: range, lookback: state.lookback)
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        let line = fast.peek(inReal: inReal, index: index - fastSeed) - slow.peek(inReal: inReal, index: index)
+        return second.peek(first.peek(line))
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let a = index >= fastSeed ? fast.update(inReal: inReal, index: index - fastSeed) : nil
+        let b = slow.update(inReal: inReal, index: index)
+        guard let a, let b, let smoothed = first.update(a - b), let result = second.update(smoothed)
+        else { return nil }
+        return index >= lookback ? result : nil
+    }
+
+    private struct Stage: Sendable {
+        private var bounds: BlockPriceExtrema
+        private var fraction = 0.0
+        private var smoothed: Double?
+
+        init(period: Int) {
+            bounds = BlockPriceExtrema(period: period, ties: .prefix)
+        }
+
+        func peek(_ value: Double) -> Double {
+            let next = nextFraction(value, bounds.peek(.init(high: value, low: value)))
+            let previous = smoothed!
+            return previous.addingProduct(0.5, next - previous)
+        }
+
+        mutating func update(_ value: Double) -> Double? {
+            guard let range = bounds.update(.init(high: value, low: value)) else { return nil }
+            fraction = nextFraction(value, range)
+            let result = smoothed.map { $0.addingProduct(0.5, fraction - $0) } ?? fraction
+            smoothed = result
+            return result
+        }
+
+        private func nextFraction(_ value: Double, _ bounds: PriceExtrema.Bounds) -> Double {
+            let range = bounds.high - bounds.low
+            return range > 0 ? ((value - bounds.low) / range) * 100 : fraction
+        }
+    }
+}

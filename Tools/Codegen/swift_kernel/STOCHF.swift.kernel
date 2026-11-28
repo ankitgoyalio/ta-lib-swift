@@ -1,0 +1,39 @@
+// Batch aligns its producer and children to the requested start.
+// A stream carries those states forward from its opening history.
+struct STOCHFKernel: Sendable {
+    private var pipeline: StochasticPipeline
+
+    init(context: CalculationContext, optInFastK_Period: Int, optInFastD_Period: Int, optInFastD_MAType: MovingAverageType) {
+        pipeline = StochasticPipeline(context: context, fastPeriod: optInFastK_Period,
+                                      dPeriod: optInFastD_Period, dType: optInFastD_MAType.resolvingDefault(as: .sma))
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInFastK_Period: Int, optInFastD_Period: Int, optInFastD_MAType: MovingAverageType, range: ClosedRange<Int>
+    ) -> STOCHFBatchValues {
+        var kernel = Self(context: context, optInFastK_Period: optInFastK_Period, optInFastD_Period: optInFastD_Period, optInFastD_MAType: optInFastD_MAType)
+        let seed = range.lowerBound - context.resolvedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType.resolvingDefault(as: .sma))
+        var k: [Double] = []
+        var d: [Double] = []
+        k.reserveCapacity(range.count)
+        d.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) {
+                k.append(value.fastK)
+                d.append(value.fastD)
+            }
+        }
+        return STOCHFBatchValues(fastK: k, fastD: d)
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> STOCHFValue {
+        let value = pipeline.peek(high: inHigh, low: inLow, close: inClose, index: index)
+        return STOCHFValue(fastK: value.k, fastD: value.d)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> STOCHFValue? {
+        guard let value = pipeline.update(high: inHigh, low: inLow, close: inClose, index: index) else { return nil }
+        return STOCHFValue(fastK: value.k, fastD: value.d)
+    }
+}

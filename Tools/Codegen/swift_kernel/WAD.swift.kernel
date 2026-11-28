@@ -1,0 +1,33 @@
+// The pinned Loop starts each requested batch range with zero accumulation.
+struct WADKernel: Sendable {
+    private var sum = 0.0
+    private var previousClose = 0.0
+
+    init(context: CalculationContext) {}
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedWADLookback()
+        var kernel = Self(context: context)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) { values.append(value) }
+        }
+        return values
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        if inClose > previousClose { return sum + (inClose - min(inLow, previousClose)) }
+        if inClose < previousClose { return sum + (inClose - max(inHigh, previousClose)) }
+        return sum
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        if index > 0 { sum = peek(inHigh: inHigh, inLow: inLow, inClose: inClose, index: index) }
+        previousClose = inClose
+        return sum
+    }
+}

@@ -1,0 +1,44 @@
+// The pinned Loop retains the previous close and signed candle body.
+struct SIKernel: Sendable {
+    private let limitMove: Double
+    private var previousClose = 0.0
+    private var previousBody = 0.0
+
+    init(context: CalculationContext, optInLimitMove: Double) {
+        limitMove = optInLimitMove
+    }
+
+    static func batch(
+        context: CalculationContext, inOpen: [Double], inHigh: [Double], inLow: [Double], inClose: [Double], optInLimitMove: Double,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedSILookback(optInLimitMove)
+        var kernel = Self(context: context, optInLimitMove: optInLimitMove)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inOpen: inOpen[index], inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) { values.append(value) }
+        }
+        return values
+    }
+
+    func peek(inOpen: Double, inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        var movement = inClose - previousClose
+        movement += 0.5 * (inClose - inOpen)
+        movement += 0.25 * previousBody
+        let up = abs(inHigh - previousClose)
+        let down = abs(inLow - previousClose)
+        let range = abs(inHigh - inLow)
+        let radius = max(max(up - 0.5 * down, down - 0.5 * up), range) + 0.25 * abs(previousBody)
+        return radius == 0 ? 0 : 50 * (movement / radius) * (max(up, down) / limitMove)
+    }
+
+    mutating func update(inOpen: Double, inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        defer {
+            previousClose = inClose
+            previousBody = inClose - inOpen
+        }
+        guard index > 0 else { return nil }
+        return peek(inOpen: inOpen, inHigh: inHigh, inLow: inLow, inClose: inClose, index: index)
+    }
+}

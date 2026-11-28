@@ -163,7 +163,14 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     let check = if options.is_empty() { "" } else { "try " };
     let lookback = match function.lookback.as_ref() {
         _ if name == "MA" => "        MAKernel.lookback(context: self, optInTimePeriod: optInTimePeriod, optInMAType: optInMAType)\n".into(),
-        Some(LookbackExpr::Code(body)) => crate::swift_lookback::body(body, "        ", helpers)?,
+        Some(LookbackExpr::Code(body)) => {
+            let mut source = sig.options.iter()
+                .filter(|p| crate::swift_lookback::writes(body, &p.name) > 0)
+                .map(|p| format!("        var {} = {}\n", p.name, p.name))
+                .collect::<String>();
+            source.push_str(&crate::swift_lookback::body(body, "        ", helpers)?);
+            source
+        },
         _ => return Err("unsupported Lookback declaration".into()),
     };
 
@@ -180,6 +187,9 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     }
     if name == "FRAMA" {
         source.push_str("        guard optInTimePeriod.isMultiple(of: 2) else {\n            throw CalculationError.invalidParameter(name: \"optInTimePeriod\")\n        }\n");
+    }
+    if name == "SQZMOM" {
+        source.push_str("        guard optInFactorNormal <= optInFactorWide else {\n            throw CalculationError.invalidParameter(name: \"optInFactorNormal\")\n        }\n        guard optInFactorNarrow <= optInFactorNormal else {\n            throw CalculationError.invalidParameter(name: \"optInFactorNarrow\")\n        }\n");
     }
     let positional = joined(sig.options.iter().map(OptionParameter::resolved_arg));
     let resolved_parameters = joined(sig.options.iter().map(|p| format!("_ {}: {}", p.name, p.ty)));
@@ -215,7 +225,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     source.push_str(&finite_checks);
     // The child MA can start before the aligned public range in both functions.
     let requested_start = if name == "BBANDS" { "requestedStart: range.lowerBound, " } else { "" };
-    let kernel_range = if name == "PVO" { "range" } else { "start...range.upperBound" };
+    let kernel_range = if matches!(name.as_str(), "PPO" | "PVO") { "range" } else { "start...range.upperBound" };
     writeln!(source, "        guard let range, range.upperBound >= lookback else {{\n            return BatchResult(outputOffset: nil, values: {empty})\n        }}\n        let start = Swift.max(lookback, range.lowerBound)\n        let values = {kernel}.batch(context: self, {kernel_batch_inputs}{kernel_options}{requested_start}range: {kernel_range})\n        return BatchResult(outputOffset: start, values: values)\n    }}\n").unwrap();
 
     let history_signature = format!("{}{public_options}", signature_inputs(true));

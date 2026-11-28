@@ -1,0 +1,56 @@
+// The pinned Loop double-smooths displacement and range before the signal EMA.
+struct SMIKernel: Sendable {
+    private var extrema: PriceExtrema
+    private var smoothing: DoubleSmoothedRatio
+    private var signal: EMAKernel
+    private let extremaLag: Int
+    private let signalSeed: Int
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInFastPeriod: Int,
+         optInSlowPeriod: Int, optInSignalPeriod: Int) {
+        extrema = PriceExtrema(period: optInTimePeriod)
+        extremaLag = optInTimePeriod - 1
+        smoothing = DoubleSmoothedRatio(context: context, first: optInSlowPeriod, second: optInFastPeriod)
+        signalSeed = extremaLag + context.resolvedEMALookback(optInSlowPeriod) + context.resolvedEMALookback(optInFastPeriod)
+        signal = EMAKernel(context: context, optInTimePeriod: optInSignalPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double], optInTimePeriod: Int, optInFastPeriod: Int, optInSlowPeriod: Int, optInSignalPeriod: Int,
+        range: ClosedRange<Int>
+    ) -> SMIBatchValues {
+        let seed = range.lowerBound - context.resolvedSMILookback(optInTimePeriod, optInFastPeriod, optInSlowPeriod, optInSignalPeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInFastPeriod: optInFastPeriod, optInSlowPeriod: optInSlowPeriod, optInSignalPeriod: optInSignalPeriod)
+        var smi: [Double] = []
+        smi.reserveCapacity(range.count)
+        var signal: [Double] = []
+        signal.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) {
+                smi.append(value.smi)
+                signal.append(value.signal)
+            }
+        }
+        return SMIBatchValues(smi: smi, signal: signal)
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> SMIValue {
+        let bounds = extrema.peek(high: inHigh, low: inLow, index: index)
+        let (num, den) = smoothing.peek(inClose - bounds.midpoint, bounds.high - bounds.low, index: index - extremaLag)
+        let value = Self.index(num, den)
+        return SMIValue(smi: value, signal: signal.peek(inReal: value, index: index - signalSeed))
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> SMIValue? {
+        guard let bounds = extrema.update(high: inHigh, low: inLow, index: index),
+              let (num, den) = smoothing.update(inClose - bounds.midpoint, bounds.high - bounds.low, index: index - extremaLag)
+        else { return nil }
+        let value = Self.index(num, den)
+        return signal.update(inReal: value, index: index - signalSeed).map { SMIValue(smi: value, signal: $0) }
+    }
+
+    private static func index(_ numerator: Double, _ denominator: Double) -> Double {
+        let halfRange = 0.5 * denominator
+        return halfRange > 0 ? (100 * numerator) / halfRange : 0
+    }
+}
