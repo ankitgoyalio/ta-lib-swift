@@ -7107,6 +7107,51 @@ static int replay_ROCR100(int count, double data[6][count], int extra, int unsta
     return EXIT_SUCCESS;
 }
 
+static int replay_RSI(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_RSI, (unsigned int)unstable));
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_RSI_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_RSI_Stream *stream, *filled;
+    CHECK(TA_RSI_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_RSI_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    int range_begin, range_count;
+    CHECK(TA_RSI_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_RSI_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_RSI_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_RSI_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_RSI_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_RSI_Close(stream));
+    CHECK(TA_RSI_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static int replay_RVOL(int count, double data[6][count], int extra, int unstable, char **options)
 {
     (void)unstable;
@@ -8711,6 +8756,7 @@ static const ReplayRegistration stream_registration[] = {
     { "ROCP", 1, replay_ROCP },
     { "ROCR", 1, replay_ROCR },
     { "ROCR100", 1, replay_ROCR100 },
+    { "RSI", 1, replay_RSI },
     { "RVOL", 1, replay_RVOL },
     { "SAR", 2, replay_SAR },
     { "SAREXT", 8, replay_SAREXT },

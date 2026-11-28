@@ -3394,6 +3394,28 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "RSI": StreamBinding(
+        unstableFunction: .rsi,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.rsiLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openRSI(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openRSI(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openRSIAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
     "RVOL": StreamBinding(
         comparison: .exact,
         lookback: { context, fields in

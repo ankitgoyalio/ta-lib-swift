@@ -148,6 +148,7 @@ extension FunctionDefinition {
         .rocp,
         .rocr,
         .rocr100,
+        .rsi,
         .rvol,
         .sar,
         .sarext,
