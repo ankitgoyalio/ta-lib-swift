@@ -1,0 +1,48 @@
+// Each stage starts after the full preceding EMA Lookback, including stabilization.
+struct MASSIKernel: Sendable {
+    private let averageLookback: Int
+    private let lookback: Int
+    private var spreadAverage: EMAKernel
+    private var nestedAverage: EMAKernel
+    private var sum: SUMKernel
+
+    init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int) {
+        averageLookback = context.resolvedEMALookback(optInFastPeriod)
+        lookback = context.resolvedMASSILookback(optInFastPeriod, optInSlowPeriod)
+        spreadAverage = EMAKernel(context: context, optInTimePeriod: optInFastPeriod)
+        nestedAverage = EMAKernel(context: context, optInTimePeriod: optInFastPeriod)
+        sum = SUMKernel(context: context, optInTimePeriod: optInSlowPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInFastPeriod: Int, optInSlowPeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInFastPeriod: optInFastPeriod, optInSlowPeriod: optInSlowPeriod)
+        let seed = range.lowerBound - kernel.lookback
+        var output: [Double] = []
+        output.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], index: index - seed) {
+                output.append(value)
+            }
+        }
+        return output
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> Double {
+        let first = spreadAverage.peek(inReal: inHigh - inLow, index: index)
+        let second = nestedAverage.peek(inReal: first, index: index - averageLookback)
+        return sum.peek(inReal: Self.ratio(first, second), index: index - 2 * averageLookback)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> Double? {
+        guard let first = spreadAverage.update(inReal: inHigh - inLow, index: index),
+              let second = nestedAverage.update(inReal: first, index: index - averageLookback) else { return nil }
+        return sum.update(inReal: Self.ratio(first, second), index: index - 2 * averageLookback)
+    }
+
+    private static func ratio(_ first: Double, _ second: Double) -> Double {
+        second == 0 ? 1 : first / second
+    }
+}

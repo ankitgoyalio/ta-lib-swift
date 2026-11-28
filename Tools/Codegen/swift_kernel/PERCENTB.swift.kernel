@@ -1,0 +1,39 @@
+// Pinned Batch and Stream ALT2 use the original bar and the two rounded bands.
+struct PERCENTBKernel: Sendable {
+    private var bands: BBANDSKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInNbDevUp: Double,
+         optInNbDevDn: Double, optInMAType: MovingAverageType) {
+        bands = BBANDSKernel(context: context, optInTimePeriod: optInTimePeriod,
+                            optInNbDevUp: optInNbDevUp, optInNbDevDn: optInNbDevDn, optInMAType: optInMAType)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, optInNbDevUp: Double,
+        optInNbDevDn: Double, optInMAType: MovingAverageType, requestedStart: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        let bands = BBANDSKernel.batch(
+            context: context, inReal: inReal, optInTimePeriod: optInTimePeriod,
+            optInNbDevUp: optInNbDevUp, optInNbDevDn: optInNbDevDn, optInMAType: optInMAType,
+            requestedStart: requestedStart, range: range
+        )
+        return range.enumerated().map { offset, index in
+            position(inReal[index], upper: bands.realUpperBand[offset], lower: bands.realLowerBand[offset])
+        }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        let value = bands.peek(inReal: inReal, index: index)
+        return Self.position(inReal, upper: value.realUpperBand, lower: value.realLowerBand)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        guard let value = bands.update(inReal: inReal, index: index) else { return nil }
+        return Self.position(inReal, upper: value.realUpperBand, lower: value.realLowerBand)
+    }
+
+    private static func position(_ price: Double, upper: Double, lower: Double) -> Double {
+        let width = upper - lower
+        return width == 0 ? 0.5 : (price - lower) / width
+    }
+}

@@ -1,0 +1,41 @@
+// Pinned BBW divides the difference of the rounded bands by their middle.
+struct BBWKernel: Sendable {
+    private var bands: BBANDSKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInNbDevUp: Double,
+         optInNbDevDn: Double, optInMAType: MovingAverageType) {
+        bands = BBANDSKernel(context: context, optInTimePeriod: optInTimePeriod,
+                            optInNbDevUp: optInNbDevUp, optInNbDevDn: optInNbDevDn, optInMAType: optInMAType)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, optInNbDevUp: Double,
+        optInNbDevDn: Double, optInMAType: MovingAverageType, requestedStart: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        let bands = BBANDSKernel.batch(
+            context: context, inReal: inReal, optInTimePeriod: optInTimePeriod,
+            optInNbDevUp: optInNbDevUp, optInNbDevDn: optInNbDevDn, optInMAType: optInMAType,
+            requestedStart: requestedStart, range: range
+        )
+        return (0..<range.count).map { index in
+            width(upper: bands.realUpperBand[index], middle: bands.realMiddleBand[index],
+                  lower: bands.realLowerBand[index])
+        }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        Self.width(bands.peek(inReal: inReal, index: index))
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        bands.update(inReal: inReal, index: index).map(Self.width)
+    }
+
+    private static func width(_ bands: BBANDSValue) -> Double {
+        width(upper: bands.realUpperBand, middle: bands.realMiddleBand, lower: bands.realLowerBand)
+    }
+
+    private static func width(upper: Double, middle: Double, lower: Double) -> Double {
+        middle == 0 ? 0 : ((upper - lower) / middle) * 100
+    }
+}
