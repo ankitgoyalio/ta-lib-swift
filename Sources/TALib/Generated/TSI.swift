@@ -111,7 +111,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFirstPeriod) = parameters["optInFirstPeriod"] ?? .integer(25) else {
+                throw CalculationError.invalidParameter(name: "optInFirstPeriod")
+            }
+            guard case let .integer(optInSecondPeriod) = parameters["optInSecondPeriod"] ?? .integer(13) else {
+                throw CalculationError.invalidParameter(name: "optInSecondPeriod")
+            }
+            if outputIndex != nil {
+                return try context.tsiDisplayShift(firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod)
+            }
+            return try context.tsiLookback(firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

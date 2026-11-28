@@ -4,8 +4,8 @@ struct STOCHKernel: Sendable {
     private var pipeline: StochasticPipeline
 
     init(context: CalculationContext, optInFastK_Period: Int, optInSlowK_Period: Int, optInSlowK_MAType: MovingAverageType, optInSlowD_Period: Int, optInSlowD_MAType: MovingAverageType) {
-        pipeline = StochasticPipeline(context: context, fastPeriod: optInFastK_Period, kPeriod: optInSlowK_Period, kType: optInSlowK_MAType.resolvingDefault(as: .sma),
-                                      dPeriod: optInSlowD_Period, dType: optInSlowD_MAType.resolvingDefault(as: .sma))
+        pipeline = StochasticPipeline(context: context, fastPeriod: optInFastK_Period, kPeriod: optInSlowK_Period, kType: optInSlowK_MAType,
+                                      dPeriod: optInSlowD_Period, dType: optInSlowD_MAType)
     }
 
     static func batch(
@@ -13,7 +13,7 @@ struct STOCHKernel: Sendable {
         optInFastK_Period: Int, optInSlowK_Period: Int, optInSlowK_MAType: MovingAverageType, optInSlowD_Period: Int, optInSlowD_MAType: MovingAverageType, range: ClosedRange<Int>
     ) -> STOCHBatchValues {
         var kernel = Self(context: context, optInFastK_Period: optInFastK_Period, optInSlowK_Period: optInSlowK_Period, optInSlowK_MAType: optInSlowK_MAType, optInSlowD_Period: optInSlowD_Period, optInSlowD_MAType: optInSlowD_MAType)
-        let seed = range.lowerBound - context.resolvedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType.resolvingDefault(as: .sma), optInSlowD_Period, optInSlowD_MAType.resolvingDefault(as: .sma))
+        let seed = range.lowerBound - context.resolvedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
         var k: [Double] = []
         var d: [Double] = []
         k.reserveCapacity(range.count)

@@ -109,7 +109,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(14) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.linearreg_interceptDisplayShift(period: optInTimePeriod)
+            }
+            return try context.linearreg_interceptLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -122,4 +131,6 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned linearreg_intercept.c Batch and Stream project the fitted value at position zero
+// from the shared chronological sliding regression sums.
 typealias LINEARREG_INTERCEPTKernel = LinearRegressionKernel<RegressionIntercept>

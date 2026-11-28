@@ -108,7 +108,8 @@ Tools/compare-upstream.sh .build/upstream --slice 9
 
 The full run reconciles the manifest and public Swift catalog with all 237
 entries enumerated by the pinned C abstract API. It checks metadata, dynamic
-batch defaults and streaming registration, then runs the separate upstream
+Batch defaults, Lookback, Display Shift for every output, and streaming
+registration, then runs the separate upstream
 `--xlang-hash` and `--codegen` modes at seed 42. The hash gate also compares
 Lookback, Batch, Open and OpenAndFill at parameter boundaries and under the two
 automatic stabilization levels. The codegen gate compares offsets, counts,
@@ -117,13 +118,31 @@ arrays through Swift Batch, Open, Update and OpenAndFill and compares the
 generated streaming corpus against the pinned C sidecar. The wire carries
 floating-point bits. A slice run checks its own metadata and codegen cases.
 
-Same-machine ordinary results, offsets, counts, and integer results are exact.
-The reference's scalar transcendental lane admits absolute error up to
-`1e-9 * max(1, abs(reference))` and compares NaN by kind and infinity by sign.
-On Apple builds with the reference vector math kernels, Batch uses upstream's
-stricter comparison of eight representable doubles for the vector result against
-Swift's scalar libm result. The vector lane requires matching signs for nonzero
-finite values, and the same sign of infinity or a NaN on both sides.
+### Numerical comparison
+
+Output offsets, counts, integer results and validation outcomes must agree
+exactly on every machine. Run the hash and codegen gates with Swift and pinned
+C on the same Apple silicon Mac. Ordinary floating-point outputs must match
+bit for bit in that run, including signed zeros. Compare Batch with C Batch
+and stream operations with the corresponding C stream operation. The pinned
+same-backend Batch-versus-stream check has its own signed-zero and NaN rules.
+
+| Comparison | Maximum error for finite outputs |
+| --- | --- |
+| Same machine, ordinary arithmetic | Bitwise equality |
+| Same machine, pinned scalar transcendental lane | `1e-9 * max(1, abs(reference))` absolute error |
+| Same machine, pinned Apple vector Batch lane | Eight representable doubles, with matching signs for nonzero values |
+| Across supported machines, ordinary arithmetic | `1e-12 * max(1, abs(reference))` absolute error |
+| Across supported machines, transcendental arithmetic | `1e-9 * max(1, abs(reference))` absolute error |
+
+Use the absolute-error rows with the pinned C value as the reference. In the
+cross-machine ordinary comparison, two zero results must have the same sign.
+The tolerance lanes accept NaNs by kind and infinities by sign. The Apple
+vector rule compares C's vector Batch outputs with Swift's scalar libm
+outputs. C stream outputs use the scalar rule where the pinned harness assigns
+a transcendental lane. Cross-machine tolerances apply to separate value
+comparisons on identical inputs, options and settings. Each machine's local
+release run must still pass the exact hash gate and its pinned tolerance lanes.
 
 EMA and MACD replay cases check
 fixed and automatic stabilization, range-specific seeding, and insufficient

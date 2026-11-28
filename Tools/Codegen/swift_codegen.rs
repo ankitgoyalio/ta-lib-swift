@@ -69,18 +69,12 @@ fn generate_sma(inputs: &Path, revision: &str) -> String {
     let step = swift_kernel::step(&model, state, &ring.var);
     include_str!("swift_kernel/SMA.swift.template")
         .replace("@REVISION@", revision)
-        .replace("@IDENTIFIER@", &function.name)
-        .replace("@GROUP@", &function.group)
-        .replace("@NAME@", function.hint.as_deref().expect("function hint"))
         .replace("@INPUT@", &input.name)
-        .replace("@OUTPUT@", &output.name)
         .replace("@PARAMETER@", &parameter.name)
-        .replace("@PARAMETER_NAME@", parameter.display_name.as_deref().expect("display name"))
         .replace("@DEFAULT@", &default.to_string())
         .replace("@MIN@", &min.to_string())
         .replace("@MAX@", &max.to_string())
         .replace("@LAG@", &lag.to_string())
-        .replace("@STREAMING@", &function.streaming.to_string())
         .replace("@BATCH@", batch.trim_end())
         .replace("@STEP@", step.trim_end())
 }

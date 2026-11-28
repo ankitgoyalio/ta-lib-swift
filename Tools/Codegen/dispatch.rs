@@ -64,8 +64,7 @@ pub fn emit(
 struct {name}Kernel: TapeBackedAverage {{
     private var state: any MovingAverageKernel
 
-    init(context: CalculationContext, {period}: Int, {param} selection: MovingAverageType, sharesPrices: Bool = false) {{
-        let {param} = selection.resolvingDefault(as: .sma)
+    init(context: CalculationContext, {period}: Int, {param}: MovingAverageType, sharesPrices: Bool = false) {{
         if {predicate} {{
             state = IdentityAverage()
             return
@@ -75,8 +74,7 @@ struct {name}Kernel: TapeBackedAverage {{
         }}
     }}
 
-    static func lookback(context: CalculationContext, {period}: Int, {param} selection: MovingAverageType) -> Int {{
-        let {param} = selection.resolvingDefault(as: .sma)
+    static func lookback(context: CalculationContext, {period}: Int, {param}: MovingAverageType) -> Int {{
         if {predicate} {{ return 0 }}
         return switch {param} {{
 {lookbacks}        case .disabled, .default: preconditionFailure("MA selection resolved before dispatch")
@@ -84,10 +82,9 @@ struct {name}Kernel: TapeBackedAverage {{
     }}
 
     static func batch(
-        context: CalculationContext, {input}: [Double], {period}: Int, {param} selection: MovingAverageType,
+        context: CalculationContext, {input}: [Double], {period}: Int, {param}: MovingAverageType,
         range: ClosedRange<Int>
     ) -> [Double] {{
-        let {param} = selection.resolvingDefault(as: .sma)
         if {predicate} {{ return Array({input}[range]) }}
         return switch {param} {{
 {batches}        case .disabled, .default: preconditionFailure("MA selection resolved before dispatch")

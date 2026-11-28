@@ -105,7 +105,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outInteger", kind: .integer),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.ht_trendmodeDisplayShift()
+            }
+            return context.ht_trendmodeLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

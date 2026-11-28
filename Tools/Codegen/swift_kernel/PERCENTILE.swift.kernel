@@ -1,3 +1,5 @@
+// The pinned percentile.c Batch and Stream use the clamped nearest rank
+// of a complete window.
 struct PERCENTILEKernel: Sendable {
     private var window: OrderStatisticWindow
     private let lower: Int

@@ -164,7 +164,31 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outSqueeze", kind: .integer),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInBBPeriod) = parameters["optInBBPeriod"] ?? .integer(20) else {
+                throw CalculationError.invalidParameter(name: "optInBBPeriod")
+            }
+            guard case let .real(optInNbDev) = parameters["optInNbDev"] ?? .real(2.0) else {
+                throw CalculationError.invalidParameter(name: "optInNbDev")
+            }
+            guard case let .integer(optInKCPeriod) = parameters["optInKCPeriod"] ?? .integer(20) else {
+                throw CalculationError.invalidParameter(name: "optInKCPeriod")
+            }
+            guard case let .real(optInFactorWide) = parameters["optInFactorWide"] ?? .real(2.0) else {
+                throw CalculationError.invalidParameter(name: "optInFactorWide")
+            }
+            guard case let .real(optInFactorNormal) = parameters["optInFactorNormal"] ?? .real(1.5) else {
+                throw CalculationError.invalidParameter(name: "optInFactorNormal")
+            }
+            guard case let .real(optInFactorNarrow) = parameters["optInFactorNarrow"] ?? .real(1.0) else {
+                throw CalculationError.invalidParameter(name: "optInFactorNarrow")
+            }
+            if outputIndex != nil {
+                return try context.sqzmomDisplayShift(bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
+            }
+            return try context.sqzmomLookback(bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

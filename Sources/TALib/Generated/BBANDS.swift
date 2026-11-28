@@ -17,10 +17,15 @@ public struct BBANDSBatchValues: Equatable, Sendable {
 
 extension CalculationContext {
     public func bbandsLookback(period optInTimePeriod: Int = 20, nbDevUp optInNbDevUp: Double = 2.0, nbDevDn optInNbDevDn: Double = 2.0, maType optInMAType: MovingAverageType = .sma) throws -> Int {
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        return try validatedBBANDSLookback(optInTimePeriod, optInNbDevUp, optInNbDevDn, optInMAType)
+    }
+
+    private func validatedBBANDSLookback(_ optInTimePeriod: Int, _ optInNbDevUp: Double, _ optInNbDevDn: Double, _ optInMAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInTimePeriod, named: "optInTimePeriod", in: 2...100000)
         _ = try Validation.real(optInNbDevUp, named: "optInNbDevUp", in: -3e37...3e37)
         _ = try Validation.real(optInNbDevDn, named: "optInNbDevDn", in: -3e37...3e37)
-        return resolvedBBANDSLookback(optInTimePeriod, optInNbDevUp, optInNbDevDn, optInMAType.resolvingDefault(as: .sma))
+        return resolvedBBANDSLookback(optInTimePeriod, optInNbDevUp, optInNbDevDn, optInMAType)
     }
 
     func resolvedBBANDSLookback(_ optInTimePeriod: Int, _ optInNbDevUp: Double, _ optInNbDevDn: Double, _ optInMAType: MovingAverageType) -> Int {
@@ -39,7 +44,8 @@ extension CalculationContext {
     public func bbands(
         _ inReal: [Double], period optInTimePeriod: Int = 20, nbDevUp optInNbDevUp: Double = 2.0, nbDevDn optInNbDevDn: Double = 2.0, maType optInMAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<BBANDSBatchValues> {
-        let lookback = try bbandsLookback(period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedBBANDSLookback(optInTimePeriod, optInNbDevUp, optInNbDevDn, optInMAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         guard let range, range.upperBound >= lookback else {
@@ -65,7 +71,8 @@ extension CalculationContext {
     private func seedBBANDS(
         history inReal: [Double], period optInTimePeriod: Int = 20, nbDevUp optInNbDevUp: Double = 2.0, nbDevDn optInNbDevDn: Double = 2.0, maType optInMAType: MovingAverageType = .sma, emit: (BBANDSValue) -> Void
     ) throws -> BBANDSStream {
-        let lookback = try bbandsLookback(period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedBBANDSLookback(optInTimePeriod, optInNbDevUp, optInNbDevDn, optInMAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         try Validation.history(count: inReal.count, lookback: lookback)
@@ -132,7 +139,28 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outRealLowerBand", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(20) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .real(optInNbDevUp) = parameters["optInNbDevUp"] ?? .real(2.0) else {
+                throw CalculationError.invalidParameter(name: "optInNbDevUp")
+            }
+            guard case let .real(optInNbDevDn) = parameters["optInNbDevDn"] ?? .real(2.0) else {
+                throw CalculationError.invalidParameter(name: "optInNbDevDn")
+            }
+            guard case let .integer(optInMATypeRaw) = parameters["optInMAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            guard let optInMAType = MovingAverageType(rawValue: optInMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            if outputIndex != nil {
+                return try context.bbandsDisplayShift(period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+            }
+            return try context.bbandsLookback(period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

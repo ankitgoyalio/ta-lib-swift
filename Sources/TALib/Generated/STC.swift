@@ -121,7 +121,22 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFastPeriod) = parameters["optInFastPeriod"] ?? .integer(23) else {
+                throw CalculationError.invalidParameter(name: "optInFastPeriod")
+            }
+            guard case let .integer(optInSlowPeriod) = parameters["optInSlowPeriod"] ?? .integer(50) else {
+                throw CalculationError.invalidParameter(name: "optInSlowPeriod")
+            }
+            guard case let .integer(optInCyclePeriod) = parameters["optInCyclePeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInCyclePeriod")
+            }
+            if outputIndex != nil {
+                return try context.stcDisplayShift(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod)
+            }
+            return try context.stcLookback(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

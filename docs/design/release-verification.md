@@ -81,8 +81,10 @@ infinities by sign. On Apple vector-math builds, the pinned vector Batch lane
 uses eight representable doubles with matching signs for nonzero results.
 OpenAndFill is compared with the matching C stream. The pinned same-backend
 Batch versus stream assertion permits differences in signed zero and NaN
-payloads. The evidence below is from one machine. It establishes no tolerance
-for general cross-machine differences in ordinary arithmetic.
+payloads. The evidence below is from one machine. For separate cross-machine
+comparisons, apply the documented mixed absolute and relative error bounds to
+ordinary and transcendental values and compare offsets, counts, integers, and
+validation behavior exactly. See the [numerical comparison policy](../../Tools/README.md#numerical-comparison).
 
 ### Seed 42 evidence
 

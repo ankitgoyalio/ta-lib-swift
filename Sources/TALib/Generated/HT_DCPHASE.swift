@@ -105,7 +105,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.ht_dcphaseDisplayShift()
+            }
+            return context.ht_dcphaseLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

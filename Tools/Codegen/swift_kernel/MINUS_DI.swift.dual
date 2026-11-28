@@ -1,3 +1,5 @@
+// The pinned minus_di.c period-one arm uses one raw movement and normalizes by true range.
+// The longer-period arm uses the Wilder seed and recurrence.
 enum MINUS_DILeg: DirectionalLeg {
     static let positive = false
     static let usesTrueRange = true

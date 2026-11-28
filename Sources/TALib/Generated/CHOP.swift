@@ -119,7 +119,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(14) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.chopDisplayShift(period: optInTimePeriod)
+            }
+            return try context.chopLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -140,6 +149,8 @@ extension FunctionDefinition {
 
 import Darwin
 
+// The pinned chop.c Batch and Stream sum true ranges chronologically
+// and use raw highs and lows for the window's price span.
 struct CHOPKernel: Sendable {
     private let denominator: Double
     private var window: RollingWindow<(high: Double, low: Double, close: Double)>

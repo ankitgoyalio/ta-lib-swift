@@ -34,13 +34,15 @@ func reconcileCatalog(_ manifest: [String]) throws -> [String: Any] {
 }
 
 func verifyCatalogMetadata(_ identifier: String) throws -> [String: Any] {
-    let metadata = try require(CalculationContext.default.metadata(for: identifier))
+    let context = CalculationContext.default
+    let metadata = try require(context.metadata(for: identifier))
     guard CalculationContext.functions.filter({ $0.identifier == identifier }) == [metadata] else {
         throw ServerError.catalogMismatch("\(identifier) package discovery")
     }
 
     let expected = try runReference(["metadata", identifier]).map(String.init)
     var actual = [line([metadata.identifier, metadata.group, metadata.name, metadata.supportsStreaming ? "1" : "0"])]
+    actual.append(line(["lookback", String(try context.lookback(identifier))]))
     actual += metadata.inputs.map { line(["input", $0.kind.rawValue, $0.name]) }
     actual += try metadata.parameters.map { parameter in
         let labels = [parameter.name, parameter.displayName]
@@ -56,7 +58,10 @@ func verifyCatalogMetadata(_ identifier: String) throws -> [String: Any] {
             throw ServerError.malformed
         }
     }
-    actual += metadata.outputs.map { line(["output", $0.kind.rawValue, $0.name, $0.supportsDisplayShift ? "1" : "0"]) }
+    actual += try metadata.outputs.map {
+        let shift = try context.displayShift(identifier, output: $0.name)
+        return line(["output", $0.kind.rawValue, $0.name, $0.supportsDisplayShift ? "1" : "0", String(shift)])
+    }
     guard expected == actual else {
         return ["retCode": 2, "identifier": identifier, "reference": expected, "swift": actual]
     }

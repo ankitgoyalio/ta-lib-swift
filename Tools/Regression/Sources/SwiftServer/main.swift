@@ -31,17 +31,29 @@ func dispatch(_ request: Request) throws -> [String: Any] {
     case "set_unstable_period", "set_candle_settings", "restore_candle_default_settings":
         try wireSettings.apply(request)
         return ["retCode": 0]
-    case "abstract_get_lookback":
-        let binding = try require(streamRegistration[try require(params.funcName)])
+    case "abstract_get_lookback", "abstract_get_display_shift":
+        let identifier = try require(params.funcName)
+        let binding = try require(streamRegistration[identifier])
+        let metadata = try require(context.metadata(for: identifier))
         do {
             let context = try wireSettings.context(for: params, binding: binding)
-            var response = ["retCode": 0, "lookback": try binding.lookback(context, request.fields)]
-            if let candleDisplayShift = binding.candleDisplayShift {
-                response["displayShift"] = try candleDisplayShift(context, request.fields)
+            let parameters = try request.fields.parameters(metadata)
+            if request.method == "abstract_get_display_shift" {
+                let index = params.outputIdx ?? 0
+                guard metadata.outputs.indices.contains(index) else {
+                    throw CalculationError.invalidOutput(name: String(index))
+                }
+                let shift = try context.displayShift(identifier, output: metadata.outputs[index].name, parameters: parameters)
+                return ["retCode": 0, "displayShift": shift]
+            }
+            var response = ["retCode": 0, "lookback": try context.lookback(identifier, parameters: parameters)]
+            if identifier.hasPrefix("CDL"), let output = metadata.outputs.first {
+                response["displayShift"] = try context.displayShift(identifier, output: output.name, parameters: parameters)
             }
             return response
         } catch let error as CalculationError {
-            return ["retCode": retCode(error), "lookback": -1]
+            let field = request.method == "abstract_get_display_shift" ? "displayShift" : "lookback"
+            return ["retCode": retCode(error), field: -1]
         }
     case "shared_behavior":
         return try verifySharedBehavior()
@@ -54,20 +66,13 @@ func dispatch(_ request: Request) throws -> [String: Any] {
     case "fuzz_in_hash":
         return ["in_hash": try runReference(["hash"] + params.corpusArguments()).first ?? ""]
     case "stream_verify":
-        switch params.funcName {
-        case "TA_SMA": return try verifySMA(params)
-        case "TA_EMA": return try verifyEMA(params)
-        case "TA_MACD": return try verifyMACD(params)
-        case "TA_CDLDOJI": return try verifyCDLDOJI(params)
-        default:
-            if let function = params.funcName, function.hasPrefix("TA_") {
-                let identifier = String(function.dropFirst(3))
-                if let binding = streamRegistration[identifier] {
-                    return try verifyCatalogStream(identifier, request, binding)
-                }
+        if let function = params.funcName, function.hasPrefix("TA_") {
+            let identifier = String(function.dropFirst(3))
+            if let binding = streamRegistration[identifier] {
+                return try verifyCatalogStream(identifier, request, binding)
             }
-            return ["error": "not_streamable"]
         }
+        return ["error": "not_streamable"]
     default:
         if request.method.hasPrefix("TA_") {
             let identifier = String(request.method.dropFirst(3))
@@ -81,19 +86,6 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         }
         throw ServerError.unsupported
     }
-}
-
-func smaPeriod(_ params: Parameters) throws -> Int {
-    try timePeriod(params, for: "SMA")
-}
-
-func timePeriod(_ params: Parameters, for identifier: String) throws -> Int {
-    if let period = params.optInTimePeriod, period != Int(Int32.min) { return period }
-    let metadata = try require(context.metadata(for: identifier))
-    guard let value = metadata.parameters.first?.defaultValue, case let .integer(period) = value else {
-        throw ServerError.malformed
-    }
-    return period
 }
 
 func retCode(_ error: CalculationError) -> Int {

@@ -1,10 +1,13 @@
+// The pinned kdj.c Batch composes STOCH, and the Stream plan forwards its
+// aligned K and D. Keep J as two multiplications and a subtraction to match
+// the unfused pinned result.
 struct KDJKernel: Sendable {
     private var stochastic: STOCHKernel
 
     init(context: CalculationContext, optInFastK_Period: Int, optInSlowK_Period: Int, optInSlowK_MAType: MovingAverageType, optInSlowD_Period: Int, optInSlowD_MAType: MovingAverageType) {
         stochastic = STOCHKernel(context: context, optInFastK_Period: optInFastK_Period, optInSlowK_Period: optInSlowK_Period,
-                                  optInSlowK_MAType: optInSlowK_MAType.resolvingDefault(as: .rma), optInSlowD_Period: optInSlowD_Period,
-                                  optInSlowD_MAType: optInSlowD_MAType.resolvingDefault(as: .rma))
+                                  optInSlowK_MAType: optInSlowK_MAType, optInSlowD_Period: optInSlowD_Period,
+                                  optInSlowD_MAType: optInSlowD_MAType)
     }
 
     static func batch(
@@ -13,8 +16,8 @@ struct KDJKernel: Sendable {
     ) -> KDJBatchValues {
         let values = STOCHKernel.batch(context: context, inHigh: inHigh, inLow: inLow, inClose: inClose,
                                        optInFastK_Period: optInFastK_Period, optInSlowK_Period: optInSlowK_Period,
-                                       optInSlowK_MAType: optInSlowK_MAType.resolvingDefault(as: .rma), optInSlowD_Period: optInSlowD_Period,
-                                       optInSlowD_MAType: optInSlowD_MAType.resolvingDefault(as: .rma), range: range)
+                                       optInSlowK_MAType: optInSlowK_MAType, optInSlowD_Period: optInSlowD_Period,
+                                       optInSlowD_MAType: optInSlowD_MAType, range: range)
         return KDJBatchValues(k: values.slowK, d: values.slowD,
                               j: zip(values.slowK, values.slowD).map { 3 * $0 - 2 * $1 })
     }

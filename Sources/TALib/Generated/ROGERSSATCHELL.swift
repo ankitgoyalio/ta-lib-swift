@@ -126,7 +126,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .real(optInAnnualization) = parameters["optInAnnualization"] ?? .real(252.0) else {
+                throw CalculationError.invalidParameter(name: "optInAnnualization")
+            }
+            if outputIndex != nil {
+                return try context.rogerssatchellDisplayShift(period: optInTimePeriod, annualization: optInAnnualization)
+            }
+            return try context.rogerssatchellLookback(period: optInTimePeriod, annualization: optInAnnualization)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inOpen) = inputs["inOpen"] else {
             throw CalculationError.invalidInput(name: "inOpen")

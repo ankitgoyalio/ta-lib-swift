@@ -1,3 +1,6 @@
+// The pinned macdfix.c Batch and Stream bodies use the fixed 0.15 and 0.075
+// coefficients. Both price legs finish their SMA seed at the end of the
+// same 26-bar window before feeding the stabilized signal EMA.
 struct MACDFIXKernel: Sendable {
     private let firstLine: Int
     private let lookback: Int

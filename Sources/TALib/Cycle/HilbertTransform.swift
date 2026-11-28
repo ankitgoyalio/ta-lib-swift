@@ -11,11 +11,7 @@ struct HilbertTransform: Sendable {
     private var even = HilbertParity()
     private var odd = HilbertParity()
     private var detrenderLag = ThreeBarLag()
-    private var previousI2 = 0.0
-    private var previousQ2 = 0.0
-    private var real = 0.0
-    private var imaginary = 0.0
-    private var period = 0.0
+    private var cycle = HilbertCyclePeriod()
     private var smoothPeriod = 0.0
 
     init(firstTransformIndex: Int) {
@@ -39,7 +35,7 @@ struct HilbertTransform: Sendable {
         let smoothed = smoother.update(price: price, index: index)
         guard index >= firstTransformIndex else { return nil }
 
-        let factor = 0.54.addingProduct(0.075, period)
+        let factor = cycle.adjustment
         let inPhase = detrenderLag.oldest
         let components = if index.isMultiple(of: 2) {
             even.update(smoothed, inPhase: inPhase, factor: factor)
@@ -48,8 +44,33 @@ struct HilbertTransform: Sendable {
         }
         detrenderLag.push(components.detrender)
 
-        let q2 = (0.8 * previousQ2).addingProduct(0.2, components.quadrature + components.jI)
-        let i2 = (0.8 * previousI2).addingProduct(0.2, inPhase - components.jQ)
+        let period = cycle.update(
+            inPhase: inPhase, quadrature: components.quadrature,
+            shiftedInPhase: components.jI, shiftedQuadrature: components.jQ,
+            degreesPerRadian: Self.degreesPerRadian
+        )
+        smoothPeriod = (0.33 * period).addingProduct(0.67, smoothPeriod)
+        return Sample(smoothedPrice: smoothed, inPhase: inPhase, quadrature: components.quadrature, smoothPeriod: smoothPeriod)
+    }
+}
+
+/// Shared period recurrence from the pinned MAMA and Hilbert bodies.
+struct HilbertCyclePeriod: Sendable {
+    private var previousI2 = 0.0
+    private var previousQ2 = 0.0
+    private var real = 0.0
+    private var imaginary = 0.0
+    private var period = 0.0
+
+    var adjustment: Double { 0.54.addingProduct(0.075, period) }
+
+    @discardableResult
+    mutating func update(
+        inPhase: Double, quadrature: Double, shiftedInPhase: Double, shiftedQuadrature: Double,
+        degreesPerRadian: Double
+    ) -> Double {
+        let q2 = (0.8 * previousQ2).addingProduct(0.2, quadrature + shiftedInPhase)
+        let i2 = (0.8 * previousI2).addingProduct(0.2, inPhase - shiftedQuadrature)
         let dot = (q2 * previousQ2).addingProduct(i2, previousI2)
         real = (0.2 * dot).addingProduct(0.8, real)
         imaginary = (0.2 * (i2 * previousQ2 - q2 * previousI2)).addingProduct(0.8, imaginary)
@@ -58,15 +79,14 @@ struct HilbertTransform: Sendable {
 
         let previousPeriod = period
         if imaginary != 0 && real != 0 {
-            period = 360 / (atan(imaginary / real) * Self.degreesPerRadian)
+            period = 360 / (atan(imaginary / real) * degreesPerRadian)
         }
         if period > 1.5 * previousPeriod { period = 1.5 * previousPeriod }
         if period < 0.67 * previousPeriod { period = 0.67 * previousPeriod }
         if period < 6 { period = 6 }
         if period > 50 { period = 50 }
         period = (0.8 * previousPeriod).addingProduct(0.2, period)
-        smoothPeriod = (0.33 * period).addingProduct(0.67, smoothPeriod)
-        return Sample(smoothedPrice: smoothed, inPhase: inPhase, quadrature: components.quadrature, smoothPeriod: smoothPeriod)
+        return period
     }
 }
 

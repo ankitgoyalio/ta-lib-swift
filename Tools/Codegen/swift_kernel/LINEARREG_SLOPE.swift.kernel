@@ -1,1 +1,3 @@
+// The pinned linearreg_slope.c Batch and Stream project the slope of the fitted line
+// from the shared chronological sliding regression sums.
 typealias LINEARREG_SLOPEKernel = LinearRegressionKernel<RegressionSlope>

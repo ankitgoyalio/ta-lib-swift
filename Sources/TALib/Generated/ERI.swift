@@ -130,7 +130,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outBearPower", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(13) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.eriDisplayShift(period: optInTimePeriod)
+            }
+            return try context.eriLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

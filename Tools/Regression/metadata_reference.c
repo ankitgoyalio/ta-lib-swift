@@ -33,11 +33,16 @@ int print_metadata(const char *name)
 {
     const TA_FuncHandle *handle;
     const TA_FuncInfo *info;
+    TA_ParamHolder *parameters;
+    int lookback;
     CHECK(TA_Initialize());
     CHECK(TA_GetFuncHandle(name, &handle));
     CHECK(TA_GetFuncInfo(handle, &info));
     printf("%s\t%s\t%s\t%d\n", info->name, info->group, info->hint,
            (info->flags & TA_FUNC_FLG_STREAM) != 0);
+    CHECK(TA_ParamHolderAlloc(handle, &parameters));
+    CHECK(TA_GetLookback(parameters, &lookback));
+    printf("lookback\t%d\n", lookback);
 
     static const struct { unsigned flag; const char *name; } components[] = {
         { TA_IN_PRICE_OPEN, "inOpen" }, { TA_IN_PRICE_HIGH, "inHigh" },
@@ -95,10 +100,13 @@ int print_metadata(const char *name)
     for (unsigned i = 0; i < info->nbOutput; ++i) {
         const TA_OutputParameterInfo *output;
         CHECK(TA_GetOutputParameterInfo(handle, i, &output));
-        printf("output\t%s\t%s\t%d\n",
+        int shift;
+        CHECK(TA_GetDisplayShift(parameters, i, &shift));
+        printf("output\t%s\t%s\t%d\t%d\n",
                output->type == TA_Output_Integer ? "integer" : "real", output->paramName,
-               (output->flags & TA_OUT_DISPLAY_SHIFT) != 0);
+               (output->flags & TA_OUT_DISPLAY_SHIFT) != 0, shift);
     }
+    CHECK(TA_ParamHolderFree(parameters));
     CHECK(TA_Shutdown());
     return EXIT_SUCCESS;
 }

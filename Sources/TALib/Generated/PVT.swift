@@ -110,7 +110,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.pvtDisplayShift()
+            }
+            return context.pvtLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inClose) = inputs["inClose"] else {
             throw CalculationError.invalidInput(name: "inClose")

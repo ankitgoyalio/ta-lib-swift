@@ -15,10 +15,16 @@ public struct STOCHBatchValues: Equatable, Sendable {
 
 extension CalculationContext {
     public func stochLookback(fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma) throws -> Int {
+        let optInSlowK_MAType = optInSlowK_MAType.resolvingDefault(as: .sma)
+        let optInSlowD_MAType = optInSlowD_MAType.resolvingDefault(as: .sma)
+        return try validatedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
+    }
+
+    private func validatedSTOCHLookback(_ optInFastK_Period: Int, _ optInSlowK_Period: Int, _ optInSlowK_MAType: MovingAverageType, _ optInSlowD_Period: Int, _ optInSlowD_MAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInFastK_Period, named: "optInFastK_Period", in: 1...100000)
         _ = try Validation.integer(optInSlowK_Period, named: "optInSlowK_Period", in: 1...100000)
         _ = try Validation.integer(optInSlowD_Period, named: "optInSlowD_Period", in: 1...100000)
-        return resolvedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType.resolvingDefault(as: .sma), optInSlowD_Period, optInSlowD_MAType.resolvingDefault(as: .sma))
+        return resolvedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
     }
 
     func resolvedSTOCHLookback(_ optInFastK_Period: Int, _ optInSlowK_Period: Int, _ optInSlowK_MAType: MovingAverageType, _ optInSlowD_Period: Int, _ optInSlowD_MAType: MovingAverageType) -> Int {
@@ -37,7 +43,9 @@ extension CalculationContext {
     public func stoch(
         high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<STOCHBatchValues> {
-        let lookback = try stochLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+        let optInSlowK_MAType = optInSlowK_MAType.resolvingDefault(as: .sma)
+        let optInSlowD_MAType = optInSlowD_MAType.resolvingDefault(as: .sma)
+        let lookback = try validatedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
         let range = try Validation.batchRange(range, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -65,7 +73,9 @@ extension CalculationContext {
     private func seedSTOCH(
         high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma, emit: (STOCHValue) -> Void
     ) throws -> STOCHStream {
-        let lookback = try stochLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+        let optInSlowK_MAType = optInSlowK_MAType.resolvingDefault(as: .sma)
+        let optInSlowD_MAType = optInSlowD_MAType.resolvingDefault(as: .sma)
+        let lookback = try validatedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
         _ = try Validation.batchRange(nil, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -140,7 +150,34 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outSlowD", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFastK_Period) = parameters["optInFastK_Period"] ?? .integer(5) else {
+                throw CalculationError.invalidParameter(name: "optInFastK_Period")
+            }
+            guard case let .integer(optInSlowK_Period) = parameters["optInSlowK_Period"] ?? .integer(3) else {
+                throw CalculationError.invalidParameter(name: "optInSlowK_Period")
+            }
+            guard case let .integer(optInSlowK_MATypeRaw) = parameters["optInSlowK_MAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInSlowK_MAType")
+            }
+            guard let optInSlowK_MAType = MovingAverageType(rawValue: optInSlowK_MATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInSlowK_MAType")
+            }
+            guard case let .integer(optInSlowD_Period) = parameters["optInSlowD_Period"] ?? .integer(3) else {
+                throw CalculationError.invalidParameter(name: "optInSlowD_Period")
+            }
+            guard case let .integer(optInSlowD_MATypeRaw) = parameters["optInSlowD_MAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInSlowD_MAType")
+            }
+            guard let optInSlowD_MAType = MovingAverageType(rawValue: optInSlowD_MATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInSlowD_MAType")
+            }
+            if outputIndex != nil {
+                return try context.stochDisplayShift(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+            }
+            return try context.stochLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -183,8 +220,8 @@ struct STOCHKernel: Sendable {
     private var pipeline: StochasticPipeline
 
     init(context: CalculationContext, optInFastK_Period: Int, optInSlowK_Period: Int, optInSlowK_MAType: MovingAverageType, optInSlowD_Period: Int, optInSlowD_MAType: MovingAverageType) {
-        pipeline = StochasticPipeline(context: context, fastPeriod: optInFastK_Period, kPeriod: optInSlowK_Period, kType: optInSlowK_MAType.resolvingDefault(as: .sma),
-                                      dPeriod: optInSlowD_Period, dType: optInSlowD_MAType.resolvingDefault(as: .sma))
+        pipeline = StochasticPipeline(context: context, fastPeriod: optInFastK_Period, kPeriod: optInSlowK_Period, kType: optInSlowK_MAType,
+                                      dPeriod: optInSlowD_Period, dType: optInSlowD_MAType)
     }
 
     static func batch(
@@ -192,7 +229,7 @@ struct STOCHKernel: Sendable {
         optInFastK_Period: Int, optInSlowK_Period: Int, optInSlowK_MAType: MovingAverageType, optInSlowD_Period: Int, optInSlowD_MAType: MovingAverageType, range: ClosedRange<Int>
     ) -> STOCHBatchValues {
         var kernel = Self(context: context, optInFastK_Period: optInFastK_Period, optInSlowK_Period: optInSlowK_Period, optInSlowK_MAType: optInSlowK_MAType, optInSlowD_Period: optInSlowD_Period, optInSlowD_MAType: optInSlowD_MAType)
-        let seed = range.lowerBound - context.resolvedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType.resolvingDefault(as: .sma), optInSlowD_Period, optInSlowD_MAType.resolvingDefault(as: .sma))
+        let seed = range.lowerBound - context.resolvedSTOCHLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
         var k: [Double] = []
         var d: [Double] = []
         k.reserveCapacity(range.count)

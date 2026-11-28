@@ -123,7 +123,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outMACDHist", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInSignalPeriod) = parameters["optInSignalPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInSignalPeriod")
+            }
+            if outputIndex != nil {
+                return try context.macdfixDisplayShift(signalPeriod: optInSignalPeriod)
+            }
+            return try context.macdfixLookback(signalPeriod: optInSignalPeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -136,6 +145,9 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned macdfix.c Batch and Stream bodies use the fixed 0.15 and 0.075
+// coefficients. Both price legs finish their SMA seed at the end of the
+// same 26-bar window before feeding the stabilized signal EMA.
 struct MACDFIXKernel: Sendable {
     private let firstLine: Int
     private let lookback: Int

@@ -136,7 +136,25 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outSMISignal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(13) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .integer(optInFastPeriod) = parameters["optInFastPeriod"] ?? .integer(2) else {
+                throw CalculationError.invalidParameter(name: "optInFastPeriod")
+            }
+            guard case let .integer(optInSlowPeriod) = parameters["optInSlowPeriod"] ?? .integer(25) else {
+                throw CalculationError.invalidParameter(name: "optInSlowPeriod")
+            }
+            guard case let .integer(optInSignalPeriod) = parameters["optInSignalPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInSignalPeriod")
+            }
+            if outputIndex != nil {
+                return try context.smiDisplayShift(period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+            }
+            return try context.smiLookback(period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

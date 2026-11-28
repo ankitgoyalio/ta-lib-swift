@@ -116,7 +116,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(12) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .integer(optInCMOPeriod) = parameters["optInCMOPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInCMOPeriod")
+            }
+            if outputIndex != nil {
+                return try context.vidyaDisplayShift(period: optInTimePeriod, cmoPeriod: optInCMOPeriod)
+            }
+            return try context.vidyaLookback(period: optInTimePeriod, cmoPeriod: optInCMOPeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

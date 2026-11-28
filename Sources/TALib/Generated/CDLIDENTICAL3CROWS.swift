@@ -116,7 +116,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outInteger", kind: .integer),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.cdlidentical3crowsDisplayShift()
+            }
+            return context.cdlidentical3crowsLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inOpen) = inputs["inOpen"] else {
             throw CalculationError.invalidInput(name: "inOpen")

@@ -109,7 +109,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.rocrDisplayShift(period: optInTimePeriod)
+            }
+            return try context.rocrLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -122,6 +131,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned rocr.c Batch and Stream compute the price ratio
+// against the same period-lagged input.
 typealias ROCRKernel = RateOfChangeKernel<ROCRFormula>
 
 enum ROCRFormula: RateOfChangeFormula {

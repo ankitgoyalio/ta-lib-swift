@@ -137,7 +137,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outHAClose", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.haDisplayShift()
+            }
+            return context.haLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inOpen) = inputs["inOpen"] else {
             throw CalculationError.invalidInput(name: "inOpen")

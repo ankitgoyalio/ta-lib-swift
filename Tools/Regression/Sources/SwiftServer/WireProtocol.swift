@@ -81,15 +81,12 @@ struct Parameters: Decodable {
     var bench_mode: Int?
     var want_hash: Int?
     var funcName: String?
+    var outputIdx: Int?
     var startIdx: Int?
     var endIdx: Int?
     var candleLegs: Int?
     var candleSettings: [CandleSettingField]?
     var candleScenario: [String]?
-    var optInTimePeriod: Int?
-    var optInFastPeriod: Int?
-    var optInSlowPeriod: Int?
-    var optInSignalPeriod: Int?
     var unstablePeriod: Int?
     var gen_shape: Int?
     var gen_seed: Int?
@@ -161,11 +158,17 @@ func runReference(_ arguments: [String]) throws -> [Substring] {
     return String(decoding: data, as: UTF8.self).split(separator: "\n")
 }
 
+func wireStabilization(_ value: Int) throws -> Stabilization {
+    switch value {
+    case 100_000_004: .automaticPrecision4
+    case 100_000_008: .automaticPrecision8
+    default: try Stabilization(bars: value)
+    }
+}
+
 enum ServerError: Error {
     case unsupported
     case malformed
     case catalogMismatch(String)
     case referenceFailed
-    case emaMismatch(String)
-    case macdMismatch(String)
 }

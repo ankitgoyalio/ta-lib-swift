@@ -232,23 +232,14 @@ public struct MACDStream: Sendable {
 extension FunctionDefinition {
     static let macd = FunctionDefinition(
         metadata: FunctionMetadata(
-            identifier: "MACD",
-            group: "Momentum Indicators",
-            name: "Moving Average Convergence/Divergence",
-            inputs: [SeriesMetadata(name: "inReal", kind: .real)],
+            identifier: "MACD", group: "Momentum Indicators", name: "Moving Average Convergence/Divergence",
+            inputs: [
+                SeriesMetadata(name: "inReal", kind: .real),
+            ],
             parameters: [
-                ParameterMetadata(
-                    name: "optInFastPeriod", displayName: "Fast Period",
-                    defaultValue: .integer(12), bounds: .integer(2...100000)
-                ),
-                ParameterMetadata(
-                    name: "optInSlowPeriod", displayName: "Slow Period",
-                    defaultValue: .integer(26), bounds: .integer(2...100000)
-                ),
-                ParameterMetadata(
-                    name: "optInSignalPeriod", displayName: "Signal Period",
-                    defaultValue: .integer(9), bounds: .integer(1...100000)
-                ),
+                ParameterMetadata(name: "optInFastPeriod", displayName: "Fast Period", defaultValue: .integer(12), bounds: .integer(2...100000)),
+                ParameterMetadata(name: "optInSlowPeriod", displayName: "Slow Period", defaultValue: .integer(26), bounds: .integer(2...100000)),
+                ParameterMetadata(name: "optInSignalPeriod", displayName: "Signal Period", defaultValue: .integer(9), bounds: .integer(1...100000)),
             ],
             outputs: [
                 SeriesMetadata(name: "outMACD", kind: .real),
@@ -256,25 +247,36 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outMACDHist", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFastPeriod) = parameters["optInFastPeriod"] ?? .integer(12) else {
+                throw CalculationError.invalidParameter(name: "optInFastPeriod")
+            }
+            guard case let .integer(optInSlowPeriod) = parameters["optInSlowPeriod"] ?? .integer(26) else {
+                throw CalculationError.invalidParameter(name: "optInSlowPeriod")
+            }
+            guard case let .integer(optInSignalPeriod) = parameters["optInSignalPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInSignalPeriod")
+            }
+            if outputIndex != nil {
+                return try context.macdDisplayShift(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+            }
+            return try context.macdLookback(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+        }
     ) { context, inputs, parameters, range in
-        guard case let .real(input) = inputs["inReal"] else {
+        guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
         }
-        guard case let .integer(fast) = parameters["optInFastPeriod"] ?? .integer(12) else {
+        guard case let .integer(optInFastPeriod) = parameters["optInFastPeriod"] ?? .integer(12) else {
             throw CalculationError.invalidParameter(name: "optInFastPeriod")
         }
-        guard case let .integer(slow) = parameters["optInSlowPeriod"] ?? .integer(26) else {
+        guard case let .integer(optInSlowPeriod) = parameters["optInSlowPeriod"] ?? .integer(26) else {
             throw CalculationError.invalidParameter(name: "optInSlowPeriod")
         }
-        guard case let .integer(signal) = parameters["optInSignalPeriod"] ?? .integer(9) else {
+        guard case let .integer(optInSignalPeriod) = parameters["optInSignalPeriod"] ?? .integer(9) else {
             throw CalculationError.invalidParameter(name: "optInSignalPeriod")
         }
-        let result = try context.macd(input, fastPeriod: fast, slowPeriod: slow, signalPeriod: signal, range: range)
-        return BatchResult(outputOffset: result.outputOffset, values: [
-            "outMACD": .real(result.values.line),
-            "outMACDSignal": .real(result.values.signal),
-            "outMACDHist": .real(result.values.histogram),
-        ])
+        let result = try context.macd(inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod, range: range)
+        return BatchResult(outputOffset: result.outputOffset, values: ["outMACD": .real(result.values.line), "outMACDSignal": .real(result.values.signal), "outMACDHist": .real(result.values.histogram)])
     }
 }

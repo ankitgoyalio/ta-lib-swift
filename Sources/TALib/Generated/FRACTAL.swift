@@ -130,7 +130,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outSwingLow", kind: .integer, supportsDisplayShift: true),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInLeftBars) = parameters["optInLeftBars"] ?? .integer(2) else {
+                throw CalculationError.invalidParameter(name: "optInLeftBars")
+            }
+            guard case let .integer(optInRightBars) = parameters["optInRightBars"] ?? .integer(2) else {
+                throw CalculationError.invalidParameter(name: "optInRightBars")
+            }
+            if let outputIndex {
+                return try context.fractalDisplayShift(outputIndex: outputIndex, leftBars: optInLeftBars, rightBars: optInRightBars)
+            }
+            return try context.fractalLookback(leftBars: optInLeftBars, rightBars: optInRightBars)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

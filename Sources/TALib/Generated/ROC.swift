@@ -109,7 +109,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.rocDisplayShift(period: optInTimePeriod)
+            }
+            return try context.rocLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -122,6 +131,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned roc.c Batch and Stream compute the percentage change
+// against the same period-lagged input.
 typealias ROCKernel = RateOfChangeKernel<ROCFormula>
 
 enum ROCFormula: RateOfChangeFormula {

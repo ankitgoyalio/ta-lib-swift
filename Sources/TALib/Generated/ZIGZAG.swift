@@ -130,7 +130,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outPivotIdx", kind: .integer),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .real(optInSensitivity) = parameters["optInSensitivity"] ?? .real(5.0) else {
+                throw CalculationError.invalidParameter(name: "optInSensitivity")
+            }
+            guard case let .integer(optInMinTrendLength) = parameters["optInMinTrendLength"] ?? .integer(1) else {
+                throw CalculationError.invalidParameter(name: "optInMinTrendLength")
+            }
+            if outputIndex != nil {
+                return try context.zigzagDisplayShift(sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength)
+            }
+            return try context.zigzagLookback(sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -149,8 +161,9 @@ extension FunctionDefinition {
     }
 }
 
-// The pinned Loop tests reversal before extension, and equal extrema move
-// the pivot to the latest absolute bar.
+// The pinned zigzag.c Loop tests reversal before extension. On Apple silicon
+// TA_MIN_LT/TA_MAX_GT select the price's zero sign independently of the
+// non-strict comparison that moves the pivot index to the latest bar.
 struct ZIGZAGKernel: Sendable {
     private let minimumLength: Int
     private let up: Double
@@ -196,18 +209,18 @@ struct ZIGZAGKernel: Sendable {
                 trend = 1
                 pivot = high
                 pivotIndex = index
-            } else if low <= pivot {
-                pivot = low
-                pivotIndex = index
+            } else {
+                if low <= pivot { pivotIndex = index }
+                pivot = Darwin.fmin(pivot, low)
             }
         } else {
             if low <= pivot * down, canReverse {
                 trend = -1
                 pivot = low
                 pivotIndex = index
-            } else if high >= pivot {
-                pivot = high
-                pivotIndex = index
+            } else {
+                if high >= pivot { pivotIndex = index }
+                pivot = Darwin.fmax(pivot, high)
             }
         }
         return ZIGZAGValue(zigZag: pivot, trend: trend, pivotIdx: pivotIndex)

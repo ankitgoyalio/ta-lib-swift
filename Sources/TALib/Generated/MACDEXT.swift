@@ -17,10 +17,17 @@ public struct MACDEXTBatchValues: Equatable, Sendable {
 
 extension CalculationContext {
     public func macdextLookback(fastPeriod optInFastPeriod: Int = 12, fastMAType optInFastMAType: MovingAverageType = .sma, slowPeriod optInSlowPeriod: Int = 26, slowMAType optInSlowMAType: MovingAverageType = .sma, signalPeriod optInSignalPeriod: Int = 9, signalMAType optInSignalMAType: MovingAverageType = .sma) throws -> Int {
+        let optInFastMAType = optInFastMAType.resolvingDefault(as: .sma)
+        let optInSlowMAType = optInSlowMAType.resolvingDefault(as: .sma)
+        let optInSignalMAType = optInSignalMAType.resolvingDefault(as: .sma)
+        return try validatedMACDEXTLookback(optInFastPeriod, optInFastMAType, optInSlowPeriod, optInSlowMAType, optInSignalPeriod, optInSignalMAType)
+    }
+
+    private func validatedMACDEXTLookback(_ optInFastPeriod: Int, _ optInFastMAType: MovingAverageType, _ optInSlowPeriod: Int, _ optInSlowMAType: MovingAverageType, _ optInSignalPeriod: Int, _ optInSignalMAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInFastPeriod, named: "optInFastPeriod", in: 2...100000)
         _ = try Validation.integer(optInSlowPeriod, named: "optInSlowPeriod", in: 2...100000)
         _ = try Validation.integer(optInSignalPeriod, named: "optInSignalPeriod", in: 1...100000)
-        return resolvedMACDEXTLookback(optInFastPeriod, optInFastMAType.resolvingDefault(as: .sma), optInSlowPeriod, optInSlowMAType.resolvingDefault(as: .sma), optInSignalPeriod, optInSignalMAType.resolvingDefault(as: .sma))
+        return resolvedMACDEXTLookback(optInFastPeriod, optInFastMAType, optInSlowPeriod, optInSlowMAType, optInSignalPeriod, optInSignalMAType)
     }
 
     func resolvedMACDEXTLookback(_ optInFastPeriod: Int, _ optInFastMAType: MovingAverageType, _ optInSlowPeriod: Int, _ optInSlowMAType: MovingAverageType, _ optInSignalPeriod: Int, _ optInSignalMAType: MovingAverageType) -> Int {
@@ -42,7 +49,10 @@ extension CalculationContext {
     public func macdext(
         _ inReal: [Double], fastPeriod optInFastPeriod: Int = 12, fastMAType optInFastMAType: MovingAverageType = .sma, slowPeriod optInSlowPeriod: Int = 26, slowMAType optInSlowMAType: MovingAverageType = .sma, signalPeriod optInSignalPeriod: Int = 9, signalMAType optInSignalMAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<MACDEXTBatchValues> {
-        let lookback = try macdextLookback(fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType)
+        let optInFastMAType = optInFastMAType.resolvingDefault(as: .sma)
+        let optInSlowMAType = optInSlowMAType.resolvingDefault(as: .sma)
+        let optInSignalMAType = optInSignalMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedMACDEXTLookback(optInFastPeriod, optInFastMAType, optInSlowPeriod, optInSlowMAType, optInSignalPeriod, optInSignalMAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         guard let range, range.upperBound >= lookback else {
@@ -68,7 +78,10 @@ extension CalculationContext {
     private func seedMACDEXT(
         history inReal: [Double], fastPeriod optInFastPeriod: Int = 12, fastMAType optInFastMAType: MovingAverageType = .sma, slowPeriod optInSlowPeriod: Int = 26, slowMAType optInSlowMAType: MovingAverageType = .sma, signalPeriod optInSignalPeriod: Int = 9, signalMAType optInSignalMAType: MovingAverageType = .sma, emit: (MACDEXTValue) -> Void
     ) throws -> MACDEXTStream {
-        let lookback = try macdextLookback(fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType)
+        let optInFastMAType = optInFastMAType.resolvingDefault(as: .sma)
+        let optInSlowMAType = optInSlowMAType.resolvingDefault(as: .sma)
+        let optInSignalMAType = optInSignalMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedMACDEXTLookback(optInFastPeriod, optInFastMAType, optInSlowPeriod, optInSlowMAType, optInSignalPeriod, optInSignalMAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         try Validation.history(count: inReal.count, lookback: lookback)
@@ -137,7 +150,40 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outMACDHist", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFastPeriod) = parameters["optInFastPeriod"] ?? .integer(12) else {
+                throw CalculationError.invalidParameter(name: "optInFastPeriod")
+            }
+            guard case let .integer(optInFastMATypeRaw) = parameters["optInFastMAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInFastMAType")
+            }
+            guard let optInFastMAType = MovingAverageType(rawValue: optInFastMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInFastMAType")
+            }
+            guard case let .integer(optInSlowPeriod) = parameters["optInSlowPeriod"] ?? .integer(26) else {
+                throw CalculationError.invalidParameter(name: "optInSlowPeriod")
+            }
+            guard case let .integer(optInSlowMATypeRaw) = parameters["optInSlowMAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInSlowMAType")
+            }
+            guard let optInSlowMAType = MovingAverageType(rawValue: optInSlowMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInSlowMAType")
+            }
+            guard case let .integer(optInSignalPeriod) = parameters["optInSignalPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInSignalPeriod")
+            }
+            guard case let .integer(optInSignalMATypeRaw) = parameters["optInSignalMAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInSignalMAType")
+            }
+            guard let optInSignalMAType = MovingAverageType(rawValue: optInSignalMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInSignalMAType")
+            }
+            if outputIndex != nil {
+                return try context.macdextDisplayShift(fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType)
+            }
+            return try context.macdextLookback(fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -182,19 +228,16 @@ struct MACDEXTKernel: Sendable {
     private var signal: MAKernel
 
     init(context: CalculationContext, optInFastPeriod: Int, optInFastMAType: MovingAverageType, optInSlowPeriod: Int, optInSlowMAType: MovingAverageType, optInSignalPeriod: Int, optInSignalMAType: MovingAverageType) {
-        let fastType = optInFastMAType.resolvingDefault(as: .sma)
-        let slowType = optInSlowMAType.resolvingDefault(as: .sma)
-        let signalType = optInSignalMAType.resolvingDefault(as: .sma)
         let swapped = optInFastPeriod > optInSlowPeriod
         let firstPeriod = swapped ? optInSlowPeriod : optInFastPeriod
         let secondPeriod = swapped ? optInFastPeriod : optInSlowPeriod
-        let firstType = swapped ? slowType : fastType
-        let secondType = swapped ? fastType : slowType
+        let firstType = swapped ? optInSlowMAType : optInFastMAType
+        let secondType = swapped ? optInFastMAType : optInSlowMAType
         firstLine = max(context.resolvedMALookback(firstPeriod, firstType),
                         context.resolvedMALookback(secondPeriod, secondType))
         fast = AnchoredAverage(context: context, period: firstPeriod, type: firstType, firstOutput: firstLine)
         slow = AnchoredAverage(context: context, period: secondPeriod, type: secondType, firstOutput: firstLine)
-        signal = MAKernel(context: context, optInTimePeriod: optInSignalPeriod, optInMAType: signalType)
+        signal = MAKernel(context: context, optInTimePeriod: optInSignalPeriod, optInMAType: optInSignalMAType)
     }
 
     static func batch(
@@ -202,9 +245,9 @@ struct MACDEXTKernel: Sendable {
         range: ClosedRange<Int>
     ) -> MACDEXTBatchValues {
         let seed = range.lowerBound - context.resolvedMACDEXTLookback(
-            optInFastPeriod, optInFastMAType.resolvingDefault(as: .sma),
-            optInSlowPeriod, optInSlowMAType.resolvingDefault(as: .sma),
-            optInSignalPeriod, optInSignalMAType.resolvingDefault(as: .sma)
+            optInFastPeriod, optInFastMAType,
+            optInSlowPeriod, optInSlowMAType,
+            optInSignalPeriod, optInSignalMAType
         )
         var kernel = Self(context: context, optInFastPeriod: optInFastPeriod, optInFastMAType: optInFastMAType, optInSlowPeriod: optInSlowPeriod, optInSlowMAType: optInSlowMAType, optInSignalPeriod: optInSignalPeriod, optInSignalMAType: optInSignalMAType)
         var values: [MACDEXTValue] = []

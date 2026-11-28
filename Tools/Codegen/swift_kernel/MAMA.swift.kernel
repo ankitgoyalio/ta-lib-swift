@@ -1,6 +1,5 @@
-
-// The Hilbert transform keeps separate odd and even histories and uses the
-// absolute input index to select a parity, even in an explicitly ranged batch.
+// The pinned mama.c Batch and Stream bodies start the transform after
+// the price smoother warm-up. A ranged batch still selects parity by absolute index.
 private struct MAMAHilbertFilter: Sendable {
     private var slot0 = 0.0
     private var slot1 = 0.0
@@ -60,11 +59,7 @@ struct MAMAKernel: Sendable {
     private var delay2 = 0.0
     private var delay3 = 0.0
     private var previousPhase = 0.0
-    private var previousI2 = 0.0
-    private var previousQ2 = 0.0
-    private var real = 0.0
-    private var imaginary = 0.0
-    private var period = 0.0
+    private var cycle = HilbertCyclePeriod()
     private var mama = 0.0
     private var fama = 0.0
 
@@ -102,19 +97,18 @@ struct MAMAKernel: Sendable {
         let smoothed = smoothPrice(inReal)
         if age < 12 { return nil }
 
-        let scale = 0.54.addingProduct(0.075, period)
+        let scale = cycle.adjustment
+        let inPhase = delay3
         let phase: (detrend: Double, q1: Double, ji: Double, jq: Double)
         if index.isMultiple(of: 2) {
-            phase = even.update(smoothed, delayed: delay3, slot: slot, scale: scale)
+            phase = even.update(smoothed, delayed: inPhase, slot: slot, scale: scale)
             slot = slot == 2 ? 0 : slot + 1
         } else {
-            phase = odd.update(smoothed, delayed: delay3, slot: slot, scale: scale)
+            phase = odd.update(smoothed, delayed: inPhase, slot: slot, scale: scale)
         }
 
-        let q2 = (0.8 * previousQ2).addingProduct(0.2, phase.q1 + phase.ji)
-        let i2 = (0.8 * previousI2).addingProduct(0.2, delay3 - phase.jq)
         let radiansToDegrees = 180 / (4 * atan(1.0))
-        let currentPhase = delay3 != 0 ? atan(phase.q1 / delay3) * radiansToDegrees : 0
+        let currentPhase = inPhase != 0 ? atan(phase.q1 / inPhase) * radiansToDegrees : 0
         (delay1, delay2, delay3) = (phase.detrend, delay1, delay2)
         let delta = previousPhase - currentPhase
         previousPhase = currentPhase
@@ -123,19 +117,10 @@ struct MAMAKernel: Sendable {
         let halfAlpha = alpha * 0.5
         fama = (halfAlpha * mama).addingProduct(1 - halfAlpha, fama)
 
-        let dot = (q2 * previousQ2).addingProduct(i2, previousI2)
-        real = (0.2 * dot).addingProduct(0.8, real)
-        imaginary = (0.2 * (i2 * previousQ2 - q2 * previousI2)).addingProduct(0.8, imaginary)
-        (previousI2, previousQ2) = (i2, q2)
-        let priorPeriod = period
-        if imaginary != 0, real != 0 {
-            period = 360 / (atan(imaginary / real) * radiansToDegrees)
-        }
-        if period > 1.5 * priorPeriod { period = 1.5 * priorPeriod }
-        if period < 0.67 * priorPeriod { period = 0.67 * priorPeriod }
-        if period < 6 { period = 6 }
-        else if period > 50 { period = 50 }
-        period = (0.8 * priorPeriod).addingProduct(0.2, period)
+        cycle.update(
+            inPhase: inPhase, quadrature: phase.q1, shiftedInPhase: phase.ji, shiftedQuadrature: phase.jq,
+            degreesPerRadian: radiansToDegrees
+        )
         return age >= lookback ? MAMAValue(mama: mama, fama: fama) : nil
     }
 

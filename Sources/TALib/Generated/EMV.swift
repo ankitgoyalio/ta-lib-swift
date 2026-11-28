@@ -121,7 +121,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(14) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .real(optInVolumeDivisor) = parameters["optInVolumeDivisor"] ?? .real(10000.0) else {
+                throw CalculationError.invalidParameter(name: "optInVolumeDivisor")
+            }
+            if outputIndex != nil {
+                return try context.emvDisplayShift(period: optInTimePeriod, volumeDivisor: optInVolumeDivisor)
+            }
+            return try context.emvLookback(period: optInTimePeriod, volumeDivisor: optInVolumeDivisor)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

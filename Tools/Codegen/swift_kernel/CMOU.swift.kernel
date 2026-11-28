@@ -1,3 +1,5 @@
+// The pinned cmou.c Batch and Stream use a rolling window of changes.
+// A full flat window clears accumulated gain and loss rounding residue.
 struct CMOUKernel: Sendable {
     private let period: Int
     private var changes: RollingWindow<Double>

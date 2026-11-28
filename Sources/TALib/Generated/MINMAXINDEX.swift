@@ -121,7 +121,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outMaxIdx", kind: .integer),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(30) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.minmaxindexDisplayShift(period: optInTimePeriod)
+            }
+            return try context.minmaxindexLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

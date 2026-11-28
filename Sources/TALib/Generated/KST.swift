@@ -151,7 +151,40 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outKSTSignal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInROC1Period) = parameters["optInROC1Period"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInROC1Period")
+            }
+            guard case let .integer(optInROC2Period) = parameters["optInROC2Period"] ?? .integer(15) else {
+                throw CalculationError.invalidParameter(name: "optInROC2Period")
+            }
+            guard case let .integer(optInROC3Period) = parameters["optInROC3Period"] ?? .integer(20) else {
+                throw CalculationError.invalidParameter(name: "optInROC3Period")
+            }
+            guard case let .integer(optInROC4Period) = parameters["optInROC4Period"] ?? .integer(30) else {
+                throw CalculationError.invalidParameter(name: "optInROC4Period")
+            }
+            guard case let .integer(optInSMA1Period) = parameters["optInSMA1Period"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInSMA1Period")
+            }
+            guard case let .integer(optInSMA2Period) = parameters["optInSMA2Period"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInSMA2Period")
+            }
+            guard case let .integer(optInSMA3Period) = parameters["optInSMA3Period"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInSMA3Period")
+            }
+            guard case let .integer(optInSMA4Period) = parameters["optInSMA4Period"] ?? .integer(15) else {
+                throw CalculationError.invalidParameter(name: "optInSMA4Period")
+            }
+            guard case let .integer(optInSignalPeriod) = parameters["optInSignalPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInSignalPeriod")
+            }
+            if outputIndex != nil {
+                return try context.kstDisplayShift(rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod)
+            }
+            return try context.kstLookback(rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -188,6 +221,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned kst.c Batch and Stream align the four ROC/SMA legs before
+// opening the signal SMA at the first combined value.
 struct KSTKernel: Sendable {
     private var pipeline: KnowSureThing
 

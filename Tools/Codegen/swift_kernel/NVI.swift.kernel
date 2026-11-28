@@ -1,3 +1,5 @@
+// The pinned nvi.c Batch and Stream seed the index at the range anchor
+// and compound price returns only when volume decreases.
 enum NegativeVolume: VolumeIndexDirection {
     static func matches(_ volume: Double, previous: Double) -> Bool { volume < previous }
 }

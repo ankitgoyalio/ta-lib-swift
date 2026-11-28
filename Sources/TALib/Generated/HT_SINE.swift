@@ -116,7 +116,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outLeadSine", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.ht_sineDisplayShift()
+            }
+            return context.ht_sineLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

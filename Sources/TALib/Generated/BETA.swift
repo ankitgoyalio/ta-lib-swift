@@ -114,7 +114,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(5) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.betaDisplayShift(period: optInTimePeriod)
+            }
+            return try context.betaLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal0) = inputs["inReal0"] else {
             throw CalculationError.invalidInput(name: "inReal0")
@@ -130,6 +139,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned beta.c Batch and Stream use returns. Each window's first
+// price precedes the first return by one bar.
 struct BETAKernel: Sendable {
     private var statistic: RollingStatistic<Beta>
 

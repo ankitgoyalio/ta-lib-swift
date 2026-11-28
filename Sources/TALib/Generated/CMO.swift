@@ -109,7 +109,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(14) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.cmoDisplayShift(period: optInTimePeriod)
+            }
+            return try context.cmoLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -122,6 +131,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned cmo.c Batch and Stream seed the Wilder gain and loss sums
+// with a period of changes before applying stabilization.
 struct CMOKernel: Sendable {
     private let period: Int
     private let inverse: Double

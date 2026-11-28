@@ -114,7 +114,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(14) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.imiDisplayShift(period: optInTimePeriod)
+            }
+            return try context.imiLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inOpen) = inputs["inOpen"] else {
             throw CalculationError.invalidInput(name: "inOpen")
@@ -130,6 +139,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned imi.c Batch and Stream rescan the signed candle bodies in
+// window order. A window with zero gains and losses returns 50.
 struct IMIKernel: Sendable {
     private var window: RollingWindow<Double>
 

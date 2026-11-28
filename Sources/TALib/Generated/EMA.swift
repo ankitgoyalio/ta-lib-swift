@@ -167,27 +167,35 @@ public struct EMAStream: Sendable {
 extension FunctionDefinition {
     static let ema = FunctionDefinition(
         metadata: FunctionMetadata(
-            identifier: "EMA",
-            group: "Overlap Studies",
-            name: "Exponential Moving Average",
-            inputs: [SeriesMetadata(name: "inReal", kind: .real)],
-            parameters: [
-                ParameterMetadata(
-                    name: "optInTimePeriod", displayName: "Time Period",
-                    defaultValue: .integer(30), bounds: .integer(1...100000)
-                ),
+            identifier: "EMA", group: "Overlap Studies", name: "Exponential Moving Average",
+            inputs: [
+                SeriesMetadata(name: "inReal", kind: .real),
             ],
-            outputs: [SeriesMetadata(name: "outReal", kind: .real)],
+            parameters: [
+                ParameterMetadata(name: "optInTimePeriod", displayName: "Time Period", defaultValue: .integer(30), bounds: .integer(1...100000)),
+            ],
+            outputs: [
+                SeriesMetadata(name: "outReal", kind: .real),
+            ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(30) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.emaDisplayShift(period: optInTimePeriod)
+            }
+            return try context.emaLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
-        guard case let .real(input) = inputs["inReal"] else {
+        guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
         }
-        guard case let .integer(period) = parameters["optInTimePeriod"] ?? .integer(30) else {
+        guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(30) else {
             throw CalculationError.invalidParameter(name: "optInTimePeriod")
         }
-        let result = try context.ema(input, period: period, range: range)
+        let result = try context.ema(inReal, period: optInTimePeriod, range: range)
         return BatchResult(outputOffset: result.outputOffset, values: ["outReal": .real(result.values)])
     }
 }

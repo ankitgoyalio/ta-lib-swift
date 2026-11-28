@@ -56,14 +56,15 @@ private func verifyNonFiniteRealOptions() throws {
     let context = CalculationContext.default
     let input = [10.0, 9, 11, 8]
     for invalid in [Double.nan, .infinity, -.infinity] {
-        let expected = CalculationError.invalidParameter(name: "optInNbDevDn")
-        let calls: [() throws -> Void] = [
-            { _ = try context.bbandsLookback(period: 3, nbDevDn: invalid) },
-            { _ = try context.bbands(input, period: 3, nbDevDn: invalid) },
-            { _ = try context.openBBANDS(history: input, period: 3, nbDevDn: invalid) },
-            { _ = try context.openBBANDSAndFill(history: input, period: 3, nbDevDn: invalid) },
+        let calls: [(String, () throws -> Void)] = [
+            ("optInNbDevDn", { _ = try context.bbandsLookback(period: 3, nbDevDn: invalid) }),
+            ("optInNbDevDn", { _ = try context.bbands(input, period: 3, nbDevDn: invalid) }),
+            ("optInNbDevDn", { _ = try context.openBBANDS(history: input, period: 3, nbDevDn: invalid) }),
+            ("optInNbDevUp", { _ = try context.openBBANDS(history: input, period: 3, nbDevUp: invalid) }),
+            ("optInNbDevDn", { _ = try context.openBBANDSAndFill(history: input, period: 3, nbDevDn: invalid) }),
         ]
-        for call in calls {
+        for (name, call) in calls {
+            let expected = CalculationError.invalidParameter(name: name)
             do {
                 try call()
                 throw ServerError.catalogMismatch("BBANDS accepted a non-finite option")

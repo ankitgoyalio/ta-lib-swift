@@ -1,5 +1,7 @@
 import Darwin
 
+// The pinned choptr.c Batch and Stream include the previous close in
+// both the true-range sum and the extrema of the window.
 struct CHOPTRKernel: Sendable {
     private let denominator: Double
     private var window: RollingWindow<(high: Double, low: Double, close: Double)>

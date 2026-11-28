@@ -126,7 +126,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outTrigger", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.fisherDisplayShift(period: optInTimePeriod)
+            }
+            return try context.fisherLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -144,6 +153,8 @@ extension FunctionDefinition {
 
 import Darwin
 
+// The pinned fisher.c Batch uses block extrema and Stream uses ALT1
+// rolling extrema. Both feed the same recursive transform and lagged trigger.
 // Batch takes the pinned block extrema path. Streaming uses the ALT1 rolling extrema path.
 struct FISHERKernel: Sendable {
     private let lookback: Int

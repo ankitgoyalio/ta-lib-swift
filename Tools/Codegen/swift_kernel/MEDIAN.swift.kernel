@@ -1,3 +1,5 @@
+// The pinned median.c Batch and Stream select the middle of a complete
+// window and average the two middle observations at an even period.
 struct MEDIANKernel: Sendable {
     private var window: OrderStatisticWindow
     private let lower: Int

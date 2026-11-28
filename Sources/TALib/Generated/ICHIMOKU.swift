@@ -149,7 +149,22 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outSenkouSpanB", kind: .real, supportsDisplayShift: true),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTenkanPeriod) = parameters["optInTenkanPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInTenkanPeriod")
+            }
+            guard case let .integer(optInKijunPeriod) = parameters["optInKijunPeriod"] ?? .integer(26) else {
+                throw CalculationError.invalidParameter(name: "optInKijunPeriod")
+            }
+            guard case let .integer(optInSenkouBPeriod) = parameters["optInSenkouBPeriod"] ?? .integer(52) else {
+                throw CalculationError.invalidParameter(name: "optInSenkouBPeriod")
+            }
+            if let outputIndex {
+                return try context.ichimokuDisplayShift(outputIndex: outputIndex, tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod)
+            }
+            return try context.ichimokuLookback(tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

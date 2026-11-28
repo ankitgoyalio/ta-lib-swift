@@ -1,5 +1,7 @@
 import Darwin
 
+// The pinned cti.c Batch and Stream correlate with the window's ordered
+// bar positions. The rolling moments retain that ordering across reseeds.
 struct CTIKernel: Sendable {
     private let period: Int
     private var prices: RollingWindow<Double>

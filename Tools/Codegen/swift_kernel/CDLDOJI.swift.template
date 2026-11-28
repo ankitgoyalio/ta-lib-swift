@@ -155,33 +155,3 @@ public struct CDLDOJIStream: Sendable {
         return (incoming, stepCDLDOJI(total: total, setting: setting, outgoing: outgoing, inOpen, inHigh, inLow, inClose))
     }
 }
-
-extension FunctionDefinition {
-    static let cdldoji = FunctionDefinition(
-        metadata: FunctionMetadata(
-            identifier: "@IDENTIFIER@",
-            group: "@GROUP@",
-            name: "@NAME@",
-            inputs: [
-                SeriesMetadata(name: "inOpen", kind: .real),
-                SeriesMetadata(name: "inHigh", kind: .real),
-                SeriesMetadata(name: "inLow", kind: .real),
-                SeriesMetadata(name: "inClose", kind: .real),
-            ],
-            parameters: [],
-            outputs: [SeriesMetadata(name: "@OUTPUT@", kind: .integer)],
-            supportsStreaming: @STREAMING@
-        )
-    ) { context, inputs, _, range in
-        func real(_ name: String) throws -> [Double] {
-            guard case let .real(values) = inputs[name] else {
-                throw CalculationError.invalidInput(name: name)
-            }
-            return values
-        }
-        let result = try context.cdldoji(
-            open: real("inOpen"), high: real("inHigh"), low: real("inLow"), close: real("inClose"), range: range
-        )
-        return BatchResult(outputOffset: result.outputOffset, values: ["@OUTPUT@": .integer(result.values)])
-    }
-}

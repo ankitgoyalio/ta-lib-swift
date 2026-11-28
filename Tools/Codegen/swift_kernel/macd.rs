@@ -59,14 +59,7 @@ pub fn generate(inputs: &Path, revision: &str) -> String {
 
     let mut source = include_str!("MACD.swift.template")
         .replace("@REVISION@", revision)
-        .replace("@IDENTIFIER@", &function.name)
-        .replace("@GROUP@", &function.group)
-        .replace("@NAME@", function.hint.as_deref().expect("function hint"))
-        .replace("@INPUT@", &input.name)
-        .replace("@LINE@", &line.name)
-        .replace("@SIGNAL_LINE@", &signal_line.name)
-        .replace("@HISTOGRAM@", &histogram.name)
-        .replace("@STREAMING@", &function.streaming.to_string());
+        .replace("@INPUT@", &input.name);
     for (label, parameter) in [("FAST", fast), ("SLOW", slow), ("SIGNAL", signal)] {
         assert!(matches!(parameter.param_type, ParamType::Integer));
         let (min, max) = parameter.range.expect("period bounds");
@@ -76,7 +69,6 @@ pub fn generate(inputs: &Path, revision: &str) -> String {
         assert!(min >= if label == "SIGNAL" { 1.0 } else { 2.0 });
         for (field, value) in [
             ("PARAMETER", parameter.name.clone()),
-            ("NAME", parameter.display_name.clone().expect("display name")),
             ("DEFAULT", default.to_string()),
             ("MIN", min.to_string()),
             ("MAX", max.to_string()),

@@ -120,7 +120,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outInteger", kind: .integer),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .real(optInPenetration) = parameters["optInPenetration"] ?? .real(0.3) else {
+                throw CalculationError.invalidParameter(name: "optInPenetration")
+            }
+            if outputIndex != nil {
+                return try context.cdlmorningstarDisplayShift(penetration: optInPenetration)
+            }
+            return try context.cdlmorningstarLookback(penetration: optInPenetration)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inOpen) = inputs["inOpen"] else {
             throw CalculationError.invalidInput(name: "inOpen")

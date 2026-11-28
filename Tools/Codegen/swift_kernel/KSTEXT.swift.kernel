@@ -1,3 +1,5 @@
+// The pinned kstext.c Batch and Stream preserve the independent ROC
+// and smoothing seeds, then start the selected signal average on their sum.
 struct KSTEXTKernel: Sendable {
     private var pipeline: KnowSureThing
 
@@ -5,7 +7,7 @@ struct KSTEXTKernel: Sendable {
         pipeline = KnowSureThing(
             context: context, rocPeriods: [optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period],
             smoothingPeriods: [optInMA1Period, optInMA2Period, optInMA3Period, optInMA4Period],
-            signalPeriod: optInSignalPeriod, smoothingType: optInROCMAType.resolvingDefault(as: .sma), signalType: optInSignalMAType.resolvingDefault(as: .sma)
+            signalPeriod: optInSignalPeriod, smoothingType: optInROCMAType, signalType: optInSignalMAType
         )
     }
 

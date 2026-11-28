@@ -114,7 +114,22 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .real(optInSigma) = parameters["optInSigma"] ?? .real(6.0) else {
+                throw CalculationError.invalidParameter(name: "optInSigma")
+            }
+            guard case let .real(optInOffset) = parameters["optInOffset"] ?? .real(0.85) else {
+                throw CalculationError.invalidParameter(name: "optInOffset")
+            }
+            if outputIndex != nil {
+                return try context.almaDisplayShift(period: optInTimePeriod, sigma: optInSigma, offset: optInOffset)
+            }
+            return try context.almaLookback(period: optInTimePeriod, sigma: optInSigma, offset: optInOffset)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

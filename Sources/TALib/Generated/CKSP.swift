@@ -134,7 +134,22 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outLowStop", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .real(optInMultiplier) = parameters["optInMultiplier"] ?? .real(1.0) else {
+                throw CalculationError.invalidParameter(name: "optInMultiplier")
+            }
+            guard case let .integer(optInStopPeriod) = parameters["optInStopPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInStopPeriod")
+            }
+            if outputIndex != nil {
+                return try context.ckspDisplayShift(period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod)
+            }
+            return try context.ckspLookback(period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

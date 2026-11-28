@@ -5,9 +5,14 @@ import Darwin
 
 extension CalculationContext {
     public func apoLookback(fastPeriod optInFastPeriod: Int = 12, slowPeriod optInSlowPeriod: Int = 26, maType optInMAType: MovingAverageType = .ema) throws -> Int {
+        let optInMAType = optInMAType.resolvingDefault(as: .ema)
+        return try validatedAPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType)
+    }
+
+    private func validatedAPOLookback(_ optInFastPeriod: Int, _ optInSlowPeriod: Int, _ optInMAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInFastPeriod, named: "optInFastPeriod", in: 2...100000)
         _ = try Validation.integer(optInSlowPeriod, named: "optInSlowPeriod", in: 2...100000)
-        return resolvedAPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType.resolvingDefault(as: .ema))
+        return resolvedAPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType)
     }
 
     func resolvedAPOLookback(_ optInFastPeriod: Int, _ optInSlowPeriod: Int, _ optInMAType: MovingAverageType) -> Int {
@@ -22,7 +27,8 @@ extension CalculationContext {
     public func apo(
         _ inReal: [Double], fastPeriod optInFastPeriod: Int = 12, slowPeriod optInSlowPeriod: Int = 26, maType optInMAType: MovingAverageType = .ema, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<[Double]> {
-        let lookback = try apoLookback(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .ema)
+        let lookback = try validatedAPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         guard let range, range.upperBound >= lookback else {
@@ -48,7 +54,8 @@ extension CalculationContext {
     private func seedAPO(
         history inReal: [Double], fastPeriod optInFastPeriod: Int = 12, slowPeriod optInSlowPeriod: Int = 26, maType optInMAType: MovingAverageType = .ema, emit: (Double) -> Void
     ) throws -> APOStream {
-        let lookback = try apoLookback(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .ema)
+        let lookback = try validatedAPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         try Validation.history(count: inReal.count, lookback: lookback)
@@ -112,7 +119,25 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFastPeriod) = parameters["optInFastPeriod"] ?? .integer(12) else {
+                throw CalculationError.invalidParameter(name: "optInFastPeriod")
+            }
+            guard case let .integer(optInSlowPeriod) = parameters["optInSlowPeriod"] ?? .integer(26) else {
+                throw CalculationError.invalidParameter(name: "optInSlowPeriod")
+            }
+            guard case let .integer(optInMATypeRaw) = parameters["optInMAType"] ?? .integer(1) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            guard let optInMAType = MovingAverageType(rawValue: optInMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            if outputIndex != nil {
+                return try context.apoDisplayShift(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+            }
+            return try context.apoLookback(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -140,23 +165,21 @@ struct APOKernel: Sendable {
     private var slow: MAKernel
 
     init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType) {
-        let type = optInMAType.resolvingDefault(as: .ema)
-        fast = MAKernel(context: context, optInTimePeriod: min(optInFastPeriod, optInSlowPeriod), optInMAType: type)
-        slow = MAKernel(context: context, optInTimePeriod: max(optInFastPeriod, optInSlowPeriod), optInMAType: type)
+        fast = MAKernel(context: context, optInTimePeriod: min(optInFastPeriod, optInSlowPeriod), optInMAType: optInMAType)
+        slow = MAKernel(context: context, optInTimePeriod: max(optInFastPeriod, optInSlowPeriod), optInMAType: optInMAType)
     }
 
     static func batch(
         context: CalculationContext, inReal: [Double], optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType,
         requestedStart: Int, range: ClosedRange<Int>
     ) -> [Double] {
-        let type = optInMAType.resolvingDefault(as: .ema)
         let fastPeriod = min(optInFastPeriod, optInSlowPeriod)
         let slowPeriod = max(optInFastPeriod, optInSlowPeriod)
-        let fastStart = max(requestedStart, context.resolvedMALookback(fastPeriod, type))
+        let fastStart = max(requestedStart, context.resolvedMALookback(fastPeriod, optInMAType))
         let fast = MAKernel.batch(context: context, inReal: inReal, optInTimePeriod: fastPeriod,
-                                  optInMAType: type, range: fastStart...range.upperBound)
+                                  optInMAType: optInMAType, range: fastStart...range.upperBound)
         let slow = MAKernel.batch(context: context, inReal: inReal, optInTimePeriod: slowPeriod,
-                                  optInMAType: type, range: range)
+                                  optInMAType: optInMAType, range: range)
         let offset = range.lowerBound - fastStart
         return slow.indices.map { fast[$0 + offset] - slow[$0] }
     }

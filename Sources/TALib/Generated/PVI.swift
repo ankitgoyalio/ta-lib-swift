@@ -110,7 +110,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.pviDisplayShift()
+            }
+            return context.pviLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inClose) = inputs["inClose"] else {
             throw CalculationError.invalidInput(name: "inClose")
@@ -123,6 +129,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned pvi.c Batch and Stream seed the index at the range anchor
+// and compound price returns only when volume increases.
 enum PositiveVolume: VolumeIndexDirection {
     static func matches(_ volume: Double, previous: Double) -> Bool { volume > previous }
 }

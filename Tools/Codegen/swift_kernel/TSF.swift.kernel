@@ -1,1 +1,3 @@
+// The pinned tsf.c Batch and Stream project the fitted line one observation past the current bar
+// from the shared chronological sliding regression sums.
 typealias TSFKernel = LinearRegressionKernel<RegressionForecast>

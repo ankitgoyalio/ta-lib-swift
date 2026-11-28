@@ -109,7 +109,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(100) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.percentrankDisplayShift(period: optInTimePeriod)
+            }
+            return try context.percentrankLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -122,6 +131,9 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned percentrank.c Batch and Stream window counts only strictly
+// smaller preceding observations. The current observation enters the ring
+// after counting, so equal observations never raise the rank.
 struct PERCENTRANKKernel: Sendable {
     private var window: RollingWindow<Double>
 

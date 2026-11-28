@@ -132,7 +132,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outTrend", kind: .integer),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .real(optInMultiplier) = parameters["optInMultiplier"] ?? .real(3.0) else {
+                throw CalculationError.invalidParameter(name: "optInMultiplier")
+            }
+            if outputIndex != nil {
+                return try context.supertrendDisplayShift(period: optInTimePeriod, multiplier: optInMultiplier)
+            }
+            return try context.supertrendLookback(period: optInTimePeriod, multiplier: optInMultiplier)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

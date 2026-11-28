@@ -134,7 +134,22 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outWT2", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInChannelPeriod) = parameters["optInChannelPeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInChannelPeriod")
+            }
+            guard case let .integer(optInAveragePeriod) = parameters["optInAveragePeriod"] ?? .integer(21) else {
+                throw CalculationError.invalidParameter(name: "optInAveragePeriod")
+            }
+            guard case let .integer(optInSignalPeriod) = parameters["optInSignalPeriod"] ?? .integer(4) else {
+                throw CalculationError.invalidParameter(name: "optInSignalPeriod")
+            }
+            if outputIndex != nil {
+                return try context.wavetrendDisplayShift(channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod)
+            }
+            return try context.wavetrendLookback(channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

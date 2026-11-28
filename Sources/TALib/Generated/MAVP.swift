@@ -5,12 +5,17 @@ import Darwin
 
 extension CalculationContext {
     public func mavpLookback(minPeriod optInMinPeriod: Int = 2, maxPeriod optInMaxPeriod: Int = 30, maType optInMAType: MovingAverageType = .sma) throws -> Int {
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        return try validatedMAVPLookback(optInMinPeriod, optInMaxPeriod, optInMAType)
+    }
+
+    private func validatedMAVPLookback(_ optInMinPeriod: Int, _ optInMaxPeriod: Int, _ optInMAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInMinPeriod, named: "optInMinPeriod", in: 1...10000)
         _ = try Validation.integer(optInMaxPeriod, named: "optInMaxPeriod", in: 1...10000)
         guard optInMinPeriod <= optInMaxPeriod else {
             throw CalculationError.invalidParameter(name: "optInMinPeriod")
         }
-        return resolvedMAVPLookback(optInMinPeriod, optInMaxPeriod, optInMAType.resolvingDefault(as: .sma))
+        return resolvedMAVPLookback(optInMinPeriod, optInMaxPeriod, optInMAType)
     }
 
     func resolvedMAVPLookback(_ optInMinPeriod: Int, _ optInMaxPeriod: Int, _ optInMAType: MovingAverageType) -> Int {
@@ -28,7 +33,8 @@ extension CalculationContext {
     public func mavp(
         _ inReal: [Double], periods inPeriods: [Double], minPeriod optInMinPeriod: Int = 2, maxPeriod optInMaxPeriod: Int = 30, maType optInMAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<[Double]> {
-        let lookback = try mavpLookback(minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedMAVPLookback(optInMinPeriod, optInMaxPeriod, optInMAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [("inPeriods", inPeriods.count)])
         try Validation.finite(inReal, series: "inReal")
         try Validation.finite(inPeriods, series: "inPeriods")
@@ -55,7 +61,8 @@ extension CalculationContext {
     private func seedMAVP(
         history inReal: [Double], periods inPeriods: [Double], minPeriod optInMinPeriod: Int = 2, maxPeriod optInMaxPeriod: Int = 30, maType optInMAType: MovingAverageType = .sma, emit: (Double) -> Void
     ) throws -> MAVPStream {
-        let lookback = try mavpLookback(minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedMAVPLookback(optInMinPeriod, optInMaxPeriod, optInMAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [("inPeriods", inPeriods.count)])
         try Validation.finite(inReal, series: "inReal")
         try Validation.finite(inPeriods, series: "inPeriods")
@@ -123,7 +130,25 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInMinPeriod) = parameters["optInMinPeriod"] ?? .integer(2) else {
+                throw CalculationError.invalidParameter(name: "optInMinPeriod")
+            }
+            guard case let .integer(optInMaxPeriod) = parameters["optInMaxPeriod"] ?? .integer(30) else {
+                throw CalculationError.invalidParameter(name: "optInMaxPeriod")
+            }
+            guard case let .integer(optInMATypeRaw) = parameters["optInMAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            guard let optInMAType = MovingAverageType(rawValue: optInMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            if outputIndex != nil {
+                return try context.mavpDisplayShift(minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType)
+            }
+            return try context.mavpLookback(minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -167,7 +192,7 @@ struct MAVPKernel: Sendable {
     init(context: CalculationContext, optInMinPeriod: Int, optInMaxPeriod: Int, optInMAType: MovingAverageType) {
         minimum = optInMinPeriod
         maximum = optInMaxPeriod
-        selection = optInMAType.resolvingDefault(as: .sma)
+        selection = optInMAType
         lookback = context.resolvedMALookback(maximum, selection)
         prices = RollingWindow(capacity: selection == .disabled ? 0 : maximum)
         if selection == .disabled { return }
@@ -183,8 +208,7 @@ struct MAVPKernel: Sendable {
         context: CalculationContext, inReal: [Double], inPeriods: [Double],
         optInMinPeriod: Int, optInMaxPeriod: Int, optInMAType: MovingAverageType, range: ClosedRange<Int>
     ) -> [Double] {
-        let selection = optInMAType.resolvingDefault(as: .sma)
-        if selection == .disabled { return Array(inReal[range]) }
+        if optInMAType == .disabled { return Array(inReal[range]) }
         var indices: [Int: [Int]] = [:]
         for index in range {
             let period = clamped(inPeriods[index], minimum: optInMinPeriod, maximum: optInMaxPeriod)
@@ -193,7 +217,7 @@ struct MAVPKernel: Sendable {
         var output = Array(repeating: 0.0, count: range.count)
         for (period, positions) in indices {
             let values = MAKernel.batch(
-                context: context, inReal: inReal, optInTimePeriod: period, optInMAType: selection,
+                context: context, inReal: inReal, optInTimePeriod: period, optInMAType: optInMAType,
                 range: range.lowerBound...positions.last!
             )
             for position in positions {

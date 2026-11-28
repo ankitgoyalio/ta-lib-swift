@@ -1,5 +1,7 @@
 import Darwin
 
+// The pinned chop.c Batch and Stream sum true ranges chronologically
+// and use raw highs and lows for the window's price span.
 struct CHOPKernel: Sendable {
     private let denominator: Double
     private var window: RollingWindow<(high: Double, low: Double, close: Double)>

@@ -33,8 +33,13 @@ extension MovingAverageType {
 
 extension CalculationContext {
     public func maLookback(period optInTimePeriod: Int = 30, maType optInMAType: MovingAverageType = .sma) throws -> Int {
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        return try validatedMALookback(optInTimePeriod, optInMAType)
+    }
+
+    private func validatedMALookback(_ optInTimePeriod: Int, _ optInMAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInTimePeriod, named: "optInTimePeriod", in: 1...100000)
-        return resolvedMALookback(optInTimePeriod, optInMAType.resolvingDefault(as: .sma))
+        return resolvedMALookback(optInTimePeriod, optInMAType)
     }
 
     func resolvedMALookback(_ optInTimePeriod: Int, _ optInMAType: MovingAverageType) -> Int {
@@ -49,7 +54,8 @@ extension CalculationContext {
     public func ma(
         _ inReal: [Double], period optInTimePeriod: Int = 30, maType optInMAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<[Double]> {
-        let lookback = try maLookback(period: optInTimePeriod, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedMALookback(optInTimePeriod, optInMAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         guard let range, range.upperBound >= lookback else {
@@ -75,7 +81,8 @@ extension CalculationContext {
     private func seedMA(
         history inReal: [Double], period optInTimePeriod: Int = 30, maType optInMAType: MovingAverageType = .sma, emit: (Double) -> Void
     ) throws -> MAStream {
-        let lookback = try maLookback(period: optInTimePeriod, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedMALookback(optInTimePeriod, optInMAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         try Validation.history(count: inReal.count, lookback: lookback)
@@ -138,7 +145,22 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(30) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .integer(optInMATypeRaw) = parameters["optInMAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            guard let optInMAType = MovingAverageType(rawValue: optInMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            if outputIndex != nil {
+                return try context.maDisplayShift(period: optInTimePeriod, maType: optInMAType)
+            }
+            return try context.maLookback(period: optInTimePeriod, maType: optInMAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -163,8 +185,7 @@ extension FunctionDefinition {
 struct MAKernel: TapeBackedAverage {
     private var state: any MovingAverageKernel
 
-    init(context: CalculationContext, optInTimePeriod: Int, optInMAType selection: MovingAverageType, sharesPrices: Bool = false) {
-        let optInMAType = selection.resolvingDefault(as: .sma)
+    init(context: CalculationContext, optInTimePeriod: Int, optInMAType: MovingAverageType, sharesPrices: Bool = false) {
         if ((optInTimePeriod == 1) || (optInMAType == .disabled)) {
             state = IdentityAverage()
             return
@@ -188,8 +209,7 @@ struct MAKernel: TapeBackedAverage {
         }
     }
 
-    static func lookback(context: CalculationContext, optInTimePeriod: Int, optInMAType selection: MovingAverageType) -> Int {
-        let optInMAType = selection.resolvingDefault(as: .sma)
+    static func lookback(context: CalculationContext, optInTimePeriod: Int, optInMAType: MovingAverageType) -> Int {
         if ((optInTimePeriod == 1) || (optInMAType == .disabled)) { return 0 }
         return switch optInMAType {
         case .sma: context.resolvedSMALookback(optInTimePeriod)
@@ -211,10 +231,9 @@ struct MAKernel: TapeBackedAverage {
     }
 
     static func batch(
-        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, optInMAType selection: MovingAverageType,
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, optInMAType: MovingAverageType,
         range: ClosedRange<Int>
     ) -> [Double] {
-        let optInMAType = selection.resolvingDefault(as: .sma)
         if ((optInTimePeriod == 1) || (optInMAType == .disabled)) { return Array(inReal[range]) }
         return switch optInMAType {
         case .sma: SMAKernel.batch(context: context, inReal: inReal, optInTimePeriod: optInTimePeriod, range: range)

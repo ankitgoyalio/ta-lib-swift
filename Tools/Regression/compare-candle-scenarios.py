@@ -101,14 +101,21 @@ def compare(server, reference, functions):
             })
             if lookback.get("lookback") != case["lookback"]:
                 raise ValueError(f"{function} case {checked[function]} lookback: {lookback}, expected {case['lookback']}")
-            if lookback.get("displayShift") != case["shift"]:
-                raise ValueError(f"{function} case {checked[function]} Display Shift: {lookback}, expected {case['shift']}")
+            display_shift = request(server, "abstract_get_display_shift", {
+                "funcName": function,
+                "candleSettings": case["settings"],
+                "outputIdx": 0,
+            })
+            if display_shift.get("displayShift") != case["shift"]:
+                raise ValueError(
+                    f"{function} case {checked[function]} Display Shift: {display_shift}, expected {case['shift']}"
+                )
             checked[function] += 1
 
     tape_counts = {name: 2 if name in CONFIRMING_PATTERNS else 1 for name in functions}
     if any(count != 10 * tape_counts[name] for name, count in checked.items()):
         raise ValueError(f"Incomplete candle settings coverage: {checked}")
-    if any(count != (0 if name == "CDLDOJI" else 5 * tape_counts[name]) for name, count in streams.items()):
+    if any(count != 5 * tape_counts[name] for name, count in streams.items()):
         raise ValueError(f"Incomplete candle stream settings coverage: {streams}")
     print(
         f"Passed {sum(checked.values())} batch, Lookback and Display Shift legs and {sum(streams.values())} "

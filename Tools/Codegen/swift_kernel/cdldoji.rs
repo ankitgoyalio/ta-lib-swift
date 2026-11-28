@@ -50,11 +50,6 @@ pub fn emit(inputs: &Path, revision: &str) -> String {
     });
     include_str!("CDLDOJI.swift.template")
         .replace("@REVISION@", revision)
-        .replace("@IDENTIFIER@", &function.name)
-        .replace("@GROUP@", &function.group)
-        .replace("@NAME@", function.hint.as_deref().expect("function hint"))
-        .replace("@OUTPUT@", &output.name)
-        .replace("@STREAMING@", &function.streaming.to_string())
         .replace("@PERIOD@", period)
         .replace("@STATE@", state)
         .replace("@CURSOR@", &model.cursor)

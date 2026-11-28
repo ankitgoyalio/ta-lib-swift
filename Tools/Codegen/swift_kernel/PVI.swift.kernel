@@ -1,3 +1,5 @@
+// The pinned pvi.c Batch and Stream seed the index at the range anchor
+// and compound price returns only when volume increases.
 enum PositiveVolume: VolumeIndexDirection {
     static func matches(_ volume: Double, previous: Double) -> Bool { volume > previous }
 }

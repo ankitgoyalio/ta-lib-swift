@@ -111,7 +111,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(100) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .real(optInPercentile) = parameters["optInPercentile"] ?? .real(50.0) else {
+                throw CalculationError.invalidParameter(name: "optInPercentile")
+            }
+            if outputIndex != nil {
+                return try context.percentileDisplayShift(period: optInTimePeriod, percentile: optInPercentile)
+            }
+            return try context.percentileLookback(period: optInTimePeriod, percentile: optInPercentile)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -127,6 +139,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned percentile.c Batch and Stream use the clamped nearest rank
+// of a complete window.
 struct PERCENTILEKernel: Sendable {
     private var window: OrderStatisticWindow
     private let lower: Int

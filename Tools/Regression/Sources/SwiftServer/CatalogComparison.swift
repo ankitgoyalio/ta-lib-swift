@@ -5,9 +5,8 @@ struct StreamBinding: Sendable {
     var unstableFunction: UnstableFunction? = nil
     var additionalUnstableFunctions: [UnstableFunction] = []
     var inputAliases: [String: String] = [:]
+    var checksBatchFixtures = false
     let comparison: ComparisonLane
-    let lookback: @Sendable (CalculationContext, WireFields) throws -> Int
-    var candleDisplayShift: (@Sendable (CalculationContext, WireFields) throws -> Int)? = nil
     let open: @Sendable (CalculationContext, WireFields, [NumericSeries], StreamOperation) throws -> (Int?, [NumericSeries])
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
 
@@ -133,7 +132,7 @@ func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: St
     let settingsAndOptions = [String(request.params.unstablePeriod ?? 0)] + optionArguments
     let lookback: Int
     do {
-        lookback = try binding.lookback(context, request.fields)
+        lookback = try context.lookback(identifier, parameters: parameters)
     } catch let error as CalculationError {
         guard case .invalidParameter = error,
               try runReference(referenceArguments + ["0"] + settingsAndOptions) == ["invalid parameters"]
@@ -154,23 +153,36 @@ func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: St
     }
     var checks = StreamChecks()
     let comparison = binding.comparison
-    for extra in [0, 17] {
-        let lines = try runReference(
-            referenceArguments + [String(extra)] + settingsAndOptions
+    let settings = try streamFixtureSettings(identifier, customCandles: request.params.candleLegs == 1)
+    for setting in settings {
+        let context = CalculationContext(
+            stabilization: WireSettings.allUnstableSettings(stabilization), candleSettings: setting.candles
         )
-        if lines.first == "short \(lookback)" { continue }
-        let leg = try ReplayLeg(lines: lines, count: count, metadata: metadata)
-        guard leg.offset == lookback, leg.warmup == lookback + 1 + extra else {
-            throw ServerError.catalogMismatch("\(identifier) Lookback or warm-up offset")
+        let lookback = try context.lookback(identifier, parameters: parameters)
+        for extra in [0, 17] {
+            let lines = try runReference(
+                referenceArguments + [String(extra)] + settingsAndOptions + setting.referenceArguments
+            )
+            let replay = try verifyBatchFixtures(
+                lines, count: count, context: context, metadata: metadata,
+                parameters: parameters, binding: binding, fields: request.fields, lookback: lookback
+            )
+            if replay.first == "short \(lookback)" { continue }
+            let leg = try ReplayLeg(lines: replay, count: count, metadata: metadata)
+            let expectedWarmup = lookback + 1 + extra
+            guard leg.offset == lookback,
+                  binding.checksBatchFixtures || leg.warmup == expectedWarmup else {
+                throw ServerError.catalogMismatch("\(identifier) Lookback or warm-up offset")
+            }
+            let checked = try binding.replay(context, request.fields, leg, comparison)
+            checks.fill = checks.fill && checked.fill
+            checks.peek = checks.peek && checked.peek
+            checks.range = checks.range && checked.range
+            checks.values = checks.values && checked.values
+            checks.legs += 1
+            checks.bars += checked.bars
+            checks.fillBars += checked.fillBars
         }
-        let checked = try binding.replay(context, request.fields, leg, comparison)
-        checks.fill = checks.fill && checked.fill
-        checks.peek = checks.peek && checked.peek
-        checks.range = checks.range && checked.range
-        checks.values = checks.values && checked.values
-        checks.legs += 1
-        checks.bars += checked.bars
-        checks.fillBars += checked.fillBars
     }
     if checks.legs == 0 { return ["ok": 1, "peek_ok": 1, "legs": 0] }
     var response = checks.response
@@ -254,17 +266,17 @@ struct ReplayLeg {
     let fill: [[Scalar]]
     let replay: [[Scalar]]
 
-    init(lines: [Substring], count: Int, metadata: FunctionMetadata) throws {
+    init(lines: ArraySlice<Substring>, count: Int, metadata: FunctionMetadata) throws {
         guard lines.count == count + 1 else { throw ServerError.malformed }
         let outputKinds = metadata.outputs.map(\.kind)
         let inputKinds = metadata.inputs.map(\.kind)
-        let header = lines[0].split(separator: " ")
+        let header = try require(lines.first).split(separator: " ")
         guard header.count == 4 + outputKinds.count else { throw ServerError.malformed }
         let lookback = try require(Int(header[0]))
         let offset = try require(Int(header[1]))
         let produced = try require(Int(header[2]))
         let warmup = try require(Int(header[3]))
-        guard 0 <= offset, offset == lookback, offset < warmup, warmup < count,
+        guard 0 <= offset, offset == lookback, offset < warmup, warmup <= count,
               produced == count - offset else { throw ServerError.malformed }
         self.offset = offset
         self.produced = produced
@@ -323,7 +335,7 @@ struct ReplayLeg {
         checks.values = comparison.matches(value(lastValue(stream)), initial)
             && comparison.matches(value(lastValue(filled)), final)
         let exact = ComparisonLane.exact
-        for rejection in rejections {
+        for rejection in rejections where !replay.isEmpty {
             let expected = CalculationError.nonFiniteInput(series: rejection.series, index: warmup)
             for invalid in [Double.nan, .infinity, -.infinity] {
                 do {
@@ -358,5 +370,27 @@ struct ReplayLeg {
         checks.bars = replay.count
         checks.fillBars = produced
         return checks
+    }
+}
+
+struct StreamChecks {
+    var fill = true
+    var peek = true
+    var range = true
+    var values = true
+    var legs = 0
+    var bars = 0
+    var fillBars = 0
+
+    var response: [String: Any] {
+        [
+            "ok": fill && peek && range && values ? 1 : 0,
+            "legs": legs, "fill_checked": 1, "fill_ok": fill ? 1 : 0, "fill_bars": fillBars,
+            "peek_checked": bars, "peek_ok": peek ? 1 : 0,
+            "peek_reps": bars, "peek_rep_ok": peek ? 1 : 0,
+            "range_checked": 1, "range_ok": range ? 1 : 0, "range_legs": legs,
+            "range_sites": 3, "range_sites_all": 3,
+            "value_checked": 1, "value_ok": values ? 1 : 0, "value_legs": legs,
+        ]
     }
 }

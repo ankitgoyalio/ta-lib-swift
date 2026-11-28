@@ -1,3 +1,5 @@
+// The pinned bop.c pointwise body returns zero for a nonpositive
+// high–low range before dividing the signed candle body.
 struct BOPKernel: Sendable {
 
 

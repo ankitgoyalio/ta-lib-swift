@@ -116,7 +116,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .real(optInAcceleration) = parameters["optInAcceleration"] ?? .real(0.02) else {
+                throw CalculationError.invalidParameter(name: "optInAcceleration")
+            }
+            guard case let .real(optInMaximum) = parameters["optInMaximum"] ?? .real(0.2) else {
+                throw CalculationError.invalidParameter(name: "optInMaximum")
+            }
+            if outputIndex != nil {
+                return try context.sarDisplayShift(acceleration: optInAcceleration, maximum: optInMaximum)
+            }
+            return try context.sarLookback(acceleration: optInAcceleration, maximum: optInMaximum)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

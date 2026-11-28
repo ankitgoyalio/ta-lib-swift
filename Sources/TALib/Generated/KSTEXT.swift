@@ -15,6 +15,12 @@ public struct KSTEXTBatchValues: Equatable, Sendable {
 
 extension CalculationContext {
     public func kstextLookback(rOC1Period optInROC1Period: Int = 10, rOC2Period optInROC2Period: Int = 15, rOC3Period optInROC3Period: Int = 20, rOC4Period optInROC4Period: Int = 30, mA1Period optInMA1Period: Int = 10, mA2Period optInMA2Period: Int = 10, mA3Period optInMA3Period: Int = 10, mA4Period optInMA4Period: Int = 15, signalPeriod optInSignalPeriod: Int = 9, rOCMAType optInROCMAType: MovingAverageType = .sma, signalMAType optInSignalMAType: MovingAverageType = .sma) throws -> Int {
+        let optInROCMAType = optInROCMAType.resolvingDefault(as: .sma)
+        let optInSignalMAType = optInSignalMAType.resolvingDefault(as: .sma)
+        return try validatedKSTEXTLookback(optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period, optInMA1Period, optInMA2Period, optInMA3Period, optInMA4Period, optInSignalPeriod, optInROCMAType, optInSignalMAType)
+    }
+
+    private func validatedKSTEXTLookback(_ optInROC1Period: Int, _ optInROC2Period: Int, _ optInROC3Period: Int, _ optInROC4Period: Int, _ optInMA1Period: Int, _ optInMA2Period: Int, _ optInMA3Period: Int, _ optInMA4Period: Int, _ optInSignalPeriod: Int, _ optInROCMAType: MovingAverageType, _ optInSignalMAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInROC1Period, named: "optInROC1Period", in: 1...100000)
         _ = try Validation.integer(optInROC2Period, named: "optInROC2Period", in: 1...100000)
         _ = try Validation.integer(optInROC3Period, named: "optInROC3Period", in: 1...100000)
@@ -24,7 +30,7 @@ extension CalculationContext {
         _ = try Validation.integer(optInMA3Period, named: "optInMA3Period", in: 1...100000)
         _ = try Validation.integer(optInMA4Period, named: "optInMA4Period", in: 1...100000)
         _ = try Validation.integer(optInSignalPeriod, named: "optInSignalPeriod", in: 1...100000)
-        return resolvedKSTEXTLookback(optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period, optInMA1Period, optInMA2Period, optInMA3Period, optInMA4Period, optInSignalPeriod, optInROCMAType.resolvingDefault(as: .sma), optInSignalMAType.resolvingDefault(as: .sma))
+        return resolvedKSTEXTLookback(optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period, optInMA1Period, optInMA2Period, optInMA3Period, optInMA4Period, optInSignalPeriod, optInROCMAType, optInSignalMAType)
     }
 
     func resolvedKSTEXTLookback(_ optInROC1Period: Int, _ optInROC2Period: Int, _ optInROC3Period: Int, _ optInROC4Period: Int, _ optInMA1Period: Int, _ optInMA2Period: Int, _ optInMA3Period: Int, _ optInMA4Period: Int, _ optInSignalPeriod: Int, _ optInROCMAType: MovingAverageType, _ optInSignalMAType: MovingAverageType) -> Int {
@@ -54,7 +60,9 @@ extension CalculationContext {
     public func kstext(
         _ inReal: [Double], rOC1Period optInROC1Period: Int = 10, rOC2Period optInROC2Period: Int = 15, rOC3Period optInROC3Period: Int = 20, rOC4Period optInROC4Period: Int = 30, mA1Period optInMA1Period: Int = 10, mA2Period optInMA2Period: Int = 10, mA3Period optInMA3Period: Int = 10, mA4Period optInMA4Period: Int = 15, signalPeriod optInSignalPeriod: Int = 9, rOCMAType optInROCMAType: MovingAverageType = .sma, signalMAType optInSignalMAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<KSTEXTBatchValues> {
-        let lookback = try kstextLookback(rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType)
+        let optInROCMAType = optInROCMAType.resolvingDefault(as: .sma)
+        let optInSignalMAType = optInSignalMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedKSTEXTLookback(optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period, optInMA1Period, optInMA2Period, optInMA3Period, optInMA4Period, optInSignalPeriod, optInROCMAType, optInSignalMAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         guard let range, range.upperBound >= lookback else {
@@ -80,7 +88,9 @@ extension CalculationContext {
     private func seedKSTEXT(
         history inReal: [Double], rOC1Period optInROC1Period: Int = 10, rOC2Period optInROC2Period: Int = 15, rOC3Period optInROC3Period: Int = 20, rOC4Period optInROC4Period: Int = 30, mA1Period optInMA1Period: Int = 10, mA2Period optInMA2Period: Int = 10, mA3Period optInMA3Period: Int = 10, mA4Period optInMA4Period: Int = 15, signalPeriod optInSignalPeriod: Int = 9, rOCMAType optInROCMAType: MovingAverageType = .sma, signalMAType optInSignalMAType: MovingAverageType = .sma, emit: (KSTEXTValue) -> Void
     ) throws -> KSTEXTStream {
-        let lookback = try kstextLookback(rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType)
+        let optInROCMAType = optInROCMAType.resolvingDefault(as: .sma)
+        let optInSignalMAType = optInSignalMAType.resolvingDefault(as: .sma)
+        let lookback = try validatedKSTEXTLookback(optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period, optInMA1Period, optInMA2Period, optInMA3Period, optInMA4Period, optInSignalPeriod, optInROCMAType, optInSignalMAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         try Validation.history(count: inReal.count, lookback: lookback)
@@ -153,7 +163,52 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outKSTSignal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInROC1Period) = parameters["optInROC1Period"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInROC1Period")
+            }
+            guard case let .integer(optInROC2Period) = parameters["optInROC2Period"] ?? .integer(15) else {
+                throw CalculationError.invalidParameter(name: "optInROC2Period")
+            }
+            guard case let .integer(optInROC3Period) = parameters["optInROC3Period"] ?? .integer(20) else {
+                throw CalculationError.invalidParameter(name: "optInROC3Period")
+            }
+            guard case let .integer(optInROC4Period) = parameters["optInROC4Period"] ?? .integer(30) else {
+                throw CalculationError.invalidParameter(name: "optInROC4Period")
+            }
+            guard case let .integer(optInMA1Period) = parameters["optInMA1Period"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInMA1Period")
+            }
+            guard case let .integer(optInMA2Period) = parameters["optInMA2Period"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInMA2Period")
+            }
+            guard case let .integer(optInMA3Period) = parameters["optInMA3Period"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInMA3Period")
+            }
+            guard case let .integer(optInMA4Period) = parameters["optInMA4Period"] ?? .integer(15) else {
+                throw CalculationError.invalidParameter(name: "optInMA4Period")
+            }
+            guard case let .integer(optInSignalPeriod) = parameters["optInSignalPeriod"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInSignalPeriod")
+            }
+            guard case let .integer(optInROCMATypeRaw) = parameters["optInROCMAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInROCMAType")
+            }
+            guard let optInROCMAType = MovingAverageType(rawValue: optInROCMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInROCMAType")
+            }
+            guard case let .integer(optInSignalMATypeRaw) = parameters["optInSignalMAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInSignalMAType")
+            }
+            guard let optInSignalMAType = MovingAverageType(rawValue: optInSignalMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInSignalMAType")
+            }
+            if outputIndex != nil {
+                return try context.kstextDisplayShift(rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType)
+            }
+            return try context.kstextLookback(rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -202,6 +257,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned kstext.c Batch and Stream preserve the independent ROC
+// and smoothing seeds, then start the selected signal average on their sum.
 struct KSTEXTKernel: Sendable {
     private var pipeline: KnowSureThing
 
@@ -209,7 +266,7 @@ struct KSTEXTKernel: Sendable {
         pipeline = KnowSureThing(
             context: context, rocPeriods: [optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period],
             smoothingPeriods: [optInMA1Period, optInMA2Period, optInMA3Period, optInMA4Period],
-            signalPeriod: optInSignalPeriod, smoothingType: optInROCMAType.resolvingDefault(as: .sma), signalType: optInSignalMAType.resolvingDefault(as: .sma)
+            signalPeriod: optInSignalPeriod, smoothingType: optInROCMAType, signalType: optInSignalMAType
         )
     }
 

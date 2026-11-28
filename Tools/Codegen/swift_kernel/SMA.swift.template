@@ -139,31 +139,3 @@ public struct SMAStream: Sendable {
         return stepSMA(total: periodTotal, period: period, incoming: observation, outgoing: outgoing)
     }
 }
-
-extension FunctionDefinition {
-    static let sma = FunctionDefinition(
-        metadata: FunctionMetadata(
-            identifier: "@IDENTIFIER@",
-            group: "@GROUP@",
-            name: "@NAME@",
-            inputs: [SeriesMetadata(name: "@INPUT@", kind: .real)],
-            parameters: [
-                ParameterMetadata(
-                    name: "@PARAMETER@", displayName: "@PARAMETER_NAME@",
-                    defaultValue: .integer(@DEFAULT@), bounds: .integer(@MIN@...@MAX@)
-                ),
-            ],
-            outputs: [SeriesMetadata(name: "@OUTPUT@", kind: .real)],
-            supportsStreaming: @STREAMING@
-        )
-    ) { context, inputs, parameters, range in
-        guard case let .real(input) = inputs["@INPUT@"] else {
-            throw CalculationError.invalidInput(name: "@INPUT@")
-        }
-        guard case let .integer(period) = parameters["@PARAMETER@"] ?? .integer(@DEFAULT@) else {
-            throw CalculationError.invalidParameter(name: "@PARAMETER@")
-        }
-        let result = try context.sma(input, period: period, range: range)
-        return BatchResult(outputOffset: result.outputOffset, values: ["@OUTPUT@": .real(result.values)])
-    }
-}

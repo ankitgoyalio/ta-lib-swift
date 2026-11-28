@@ -1,3 +1,5 @@
+// The pinned cg.c Batch and Stream carry shifted rolling sums. Rebuild
+// or change representation when the recurrence can no longer share its scale.
 struct CGKernel: Sendable {
     private var prices: RollingWindow<Double>
     private var moments: GravityMoments

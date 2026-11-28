@@ -1,3 +1,5 @@
+// The pinned ibs.c pointwise body returns the neutral 0.5 value for a
+// nonpositive high–low range.
 struct IBSKernel: Sendable {
 
 

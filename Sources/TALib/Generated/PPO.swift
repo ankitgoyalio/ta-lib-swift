@@ -5,9 +5,14 @@ import Darwin
 
 extension CalculationContext {
     public func ppoLookback(fastPeriod optInFastPeriod: Int = 12, slowPeriod optInSlowPeriod: Int = 26, maType optInMAType: MovingAverageType = .ema) throws -> Int {
+        let optInMAType = optInMAType.resolvingDefault(as: .ema)
+        return try validatedPPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType)
+    }
+
+    private func validatedPPOLookback(_ optInFastPeriod: Int, _ optInSlowPeriod: Int, _ optInMAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInFastPeriod, named: "optInFastPeriod", in: 2...100000)
         _ = try Validation.integer(optInSlowPeriod, named: "optInSlowPeriod", in: 2...100000)
-        return resolvedPPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType.resolvingDefault(as: .ema))
+        return resolvedPPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType)
     }
 
     func resolvedPPOLookback(_ optInFastPeriod: Int, _ optInSlowPeriod: Int, _ optInMAType: MovingAverageType) -> Int {
@@ -22,7 +27,8 @@ extension CalculationContext {
     public func ppo(
         _ inReal: [Double], fastPeriod optInFastPeriod: Int = 12, slowPeriod optInSlowPeriod: Int = 26, maType optInMAType: MovingAverageType = .ema, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<[Double]> {
-        let lookback = try ppoLookback(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .ema)
+        let lookback = try validatedPPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         guard let range, range.upperBound >= lookback else {
@@ -48,7 +54,8 @@ extension CalculationContext {
     private func seedPPO(
         history inReal: [Double], fastPeriod optInFastPeriod: Int = 12, slowPeriod optInSlowPeriod: Int = 26, maType optInMAType: MovingAverageType = .ema, emit: (Double) -> Void
     ) throws -> PPOStream {
-        let lookback = try ppoLookback(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+        let optInMAType = optInMAType.resolvingDefault(as: .ema)
+        let lookback = try validatedPPOLookback(optInFastPeriod, optInSlowPeriod, optInMAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         try Validation.history(count: inReal.count, lookback: lookback)
@@ -112,7 +119,25 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFastPeriod) = parameters["optInFastPeriod"] ?? .integer(12) else {
+                throw CalculationError.invalidParameter(name: "optInFastPeriod")
+            }
+            guard case let .integer(optInSlowPeriod) = parameters["optInSlowPeriod"] ?? .integer(26) else {
+                throw CalculationError.invalidParameter(name: "optInSlowPeriod")
+            }
+            guard case let .integer(optInMATypeRaw) = parameters["optInMAType"] ?? .integer(1) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            guard let optInMAType = MovingAverageType(rawValue: optInMATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInMAType")
+            }
+            if outputIndex != nil {
+                return try context.ppoDisplayShift(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+            }
+            return try context.ppoLookback(fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -141,7 +166,7 @@ struct PPOKernel: Sendable {
     init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType) {
         oscillator = PercentageMAOscillator(
             context: context, optInFastPeriod: optInFastPeriod, optInSlowPeriod: optInSlowPeriod,
-            optInMAType: optInMAType.resolvingDefault(as: .ema)
+            optInMAType: optInMAType
         )
     }
 
@@ -149,7 +174,7 @@ struct PPOKernel: Sendable {
                       optInSlowPeriod: Int, optInMAType: MovingAverageType, range: ClosedRange<Int>) -> [Double] {
         PercentageMAOscillator.batch(
             context: context, inReal: inReal, optInFastPeriod: optInFastPeriod,
-            optInSlowPeriod: optInSlowPeriod, optInMAType: optInMAType.resolvingDefault(as: .ema), range: range
+            optInSlowPeriod: optInSlowPeriod, optInMAType: optInMAType, range: range
         )
     }
 

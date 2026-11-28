@@ -15,10 +15,15 @@ public struct STOCHRSIBatchValues: Equatable, Sendable {
 
 extension CalculationContext {
     public func stochrsiLookback(period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
+        let optInFastD_MAType = optInFastD_MAType.resolvingDefault(as: .sma)
+        return try validatedSTOCHRSILookback(optInTimePeriod, optInFastK_Period, optInFastD_Period, optInFastD_MAType)
+    }
+
+    private func validatedSTOCHRSILookback(_ optInTimePeriod: Int, _ optInFastK_Period: Int, _ optInFastD_Period: Int, _ optInFastD_MAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInTimePeriod, named: "optInTimePeriod", in: 2...100000)
         _ = try Validation.integer(optInFastK_Period, named: "optInFastK_Period", in: 1...100000)
         _ = try Validation.integer(optInFastD_Period, named: "optInFastD_Period", in: 1...100000)
-        return resolvedSTOCHRSILookback(optInTimePeriod, optInFastK_Period, optInFastD_Period, optInFastD_MAType.resolvingDefault(as: .sma))
+        return resolvedSTOCHRSILookback(optInTimePeriod, optInFastK_Period, optInFastD_Period, optInFastD_MAType)
     }
 
     func resolvedSTOCHRSILookback(_ optInTimePeriod: Int, _ optInFastK_Period: Int, _ optInFastD_Period: Int, _ optInFastD_MAType: MovingAverageType) -> Int {
@@ -35,7 +40,8 @@ extension CalculationContext {
     public func stochrsi(
         _ inReal: [Double], period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<STOCHRSIBatchValues> {
-        let lookback = try stochrsiLookback(period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+        let optInFastD_MAType = optInFastD_MAType.resolvingDefault(as: .sma)
+        let lookback = try validatedSTOCHRSILookback(optInTimePeriod, optInFastK_Period, optInFastD_Period, optInFastD_MAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         guard let range, range.upperBound >= lookback else {
@@ -61,7 +67,8 @@ extension CalculationContext {
     private func seedSTOCHRSI(
         history inReal: [Double], period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma, emit: (STOCHRSIValue) -> Void
     ) throws -> STOCHRSIStream {
-        let lookback = try stochrsiLookback(period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+        let optInFastD_MAType = optInFastD_MAType.resolvingDefault(as: .sma)
+        let lookback = try validatedSTOCHRSILookback(optInTimePeriod, optInFastK_Period, optInFastD_Period, optInFastD_MAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         try Validation.history(count: inReal.count, lookback: lookback)
@@ -127,7 +134,28 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outFastD", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(14) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .integer(optInFastK_Period) = parameters["optInFastK_Period"] ?? .integer(5) else {
+                throw CalculationError.invalidParameter(name: "optInFastK_Period")
+            }
+            guard case let .integer(optInFastD_Period) = parameters["optInFastD_Period"] ?? .integer(3) else {
+                throw CalculationError.invalidParameter(name: "optInFastD_Period")
+            }
+            guard case let .integer(optInFastD_MATypeRaw) = parameters["optInFastD_MAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInFastD_MAType")
+            }
+            guard let optInFastD_MAType = MovingAverageType(rawValue: optInFastD_MATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInFastD_MAType")
+            }
+            if outputIndex != nil {
+                return try context.stochrsiDisplayShift(period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+            }
+            return try context.stochrsiLookback(period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -161,7 +189,7 @@ struct STOCHRSIKernel: Sendable {
 
     init(context: CalculationContext, optInTimePeriod: Int, optInFastK_Period: Int, optInFastD_Period: Int, optInFastD_MAType: MovingAverageType) {
         pipeline = StochasticPipeline(context: context, fastPeriod: optInFastK_Period,
-                                      dPeriod: optInFastD_Period, dType: optInFastD_MAType.resolvingDefault(as: .sma))
+                                      dPeriod: optInFastD_Period, dType: optInFastD_MAType)
         rsi = RSIKernel(context: context, optInTimePeriod: optInTimePeriod)
         rsiLookback = context.resolvedRSILookback(optInTimePeriod)
     }
@@ -171,7 +199,7 @@ struct STOCHRSIKernel: Sendable {
         optInTimePeriod: Int, optInFastK_Period: Int, optInFastD_Period: Int, optInFastD_MAType: MovingAverageType, range: ClosedRange<Int>
     ) -> STOCHRSIBatchValues {
         var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInFastK_Period: optInFastK_Period, optInFastD_Period: optInFastD_Period, optInFastD_MAType: optInFastD_MAType)
-        let seed = range.lowerBound - context.resolvedSTOCHRSILookback(optInTimePeriod, optInFastK_Period, optInFastD_Period, optInFastD_MAType.resolvingDefault(as: .sma))
+        let seed = range.lowerBound - context.resolvedSTOCHRSILookback(optInTimePeriod, optInFastK_Period, optInFastD_Period, optInFastD_MAType)
         var k: [Double] = []
         var d: [Double] = []
         k.reserveCapacity(range.count)

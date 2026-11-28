@@ -6,19 +6,16 @@ struct MACDEXTKernel: Sendable {
     private var signal: MAKernel
 
     init(context: CalculationContext, optInFastPeriod: Int, optInFastMAType: MovingAverageType, optInSlowPeriod: Int, optInSlowMAType: MovingAverageType, optInSignalPeriod: Int, optInSignalMAType: MovingAverageType) {
-        let fastType = optInFastMAType.resolvingDefault(as: .sma)
-        let slowType = optInSlowMAType.resolvingDefault(as: .sma)
-        let signalType = optInSignalMAType.resolvingDefault(as: .sma)
         let swapped = optInFastPeriod > optInSlowPeriod
         let firstPeriod = swapped ? optInSlowPeriod : optInFastPeriod
         let secondPeriod = swapped ? optInFastPeriod : optInSlowPeriod
-        let firstType = swapped ? slowType : fastType
-        let secondType = swapped ? fastType : slowType
+        let firstType = swapped ? optInSlowMAType : optInFastMAType
+        let secondType = swapped ? optInFastMAType : optInSlowMAType
         firstLine = max(context.resolvedMALookback(firstPeriod, firstType),
                         context.resolvedMALookback(secondPeriod, secondType))
         fast = AnchoredAverage(context: context, period: firstPeriod, type: firstType, firstOutput: firstLine)
         slow = AnchoredAverage(context: context, period: secondPeriod, type: secondType, firstOutput: firstLine)
-        signal = MAKernel(context: context, optInTimePeriod: optInSignalPeriod, optInMAType: signalType)
+        signal = MAKernel(context: context, optInTimePeriod: optInSignalPeriod, optInMAType: optInSignalMAType)
     }
 
     static func batch(
@@ -26,9 +23,9 @@ struct MACDEXTKernel: Sendable {
         range: ClosedRange<Int>
     ) -> MACDEXTBatchValues {
         let seed = range.lowerBound - context.resolvedMACDEXTLookback(
-            optInFastPeriod, optInFastMAType.resolvingDefault(as: .sma),
-            optInSlowPeriod, optInSlowMAType.resolvingDefault(as: .sma),
-            optInSignalPeriod, optInSignalMAType.resolvingDefault(as: .sma)
+            optInFastPeriod, optInFastMAType,
+            optInSlowPeriod, optInSlowMAType,
+            optInSignalPeriod, optInSignalMAType
         )
         var kernel = Self(context: context, optInFastPeriod: optInFastPeriod, optInFastMAType: optInFastMAType, optInSlowPeriod: optInSlowPeriod, optInSlowMAType: optInSlowMAType, optInSignalPeriod: optInSignalPeriod, optInSignalMAType: optInSignalMAType)
         var values: [MACDEXTValue] = []

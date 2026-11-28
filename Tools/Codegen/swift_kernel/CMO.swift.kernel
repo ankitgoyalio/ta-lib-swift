@@ -1,3 +1,5 @@
+// The pinned cmo.c Batch and Stream seed the Wilder gain and loss sums
+// with a period of changes before applying stabilization.
 struct CMOKernel: Sendable {
     private let period: Int
     private let inverse: Double

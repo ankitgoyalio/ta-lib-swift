@@ -1,3 +1,5 @@
+// The pinned beta.c Batch and Stream use returns. Each window's first
+// price precedes the first return by one bar.
 struct BETAKernel: Sendable {
     private var statistic: RollingStatistic<Beta>
 

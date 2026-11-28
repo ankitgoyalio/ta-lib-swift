@@ -42,11 +42,6 @@ impl OptionParameter {
     fn typed_default(&self) -> &str {
         self.default_case.as_deref().unwrap_or(&self.default)
     }
-
-    fn resolved_arg(&self) -> String {
-        self.default_case.as_ref().map_or_else(|| self.name.clone(), |default|
-            format!("{}.resolvingDefault(as: {default})", self.name))
-    }
 }
 
 impl Signature {
@@ -66,9 +61,9 @@ impl Signature {
             let name = output.param_name.strip_prefix("out").unwrap_or(&output.param_name);
             let name = name.strip_prefix(&row.name).filter(|name| !name.is_empty()).unwrap_or(name);
             let label = match (row.name.as_str(), name) {
-                ("MACDEXT" | "MACDFIX", "MACD") => "line".into(),
-                ("MACDEXT" | "MACDFIX", "MACDSignal") | ("KSTEXT", "KSTSignal") => "signal".into(),
-                ("MACDEXT" | "MACDFIX", "MACDHist") => "histogram".into(),
+                ("MACD" | "MACDEXT" | "MACDFIX", "MACD") => "line".into(),
+                ("MACDEXT" | "MACDFIX", "MACDSignal") | ("MACD", "Signal") | ("KSTEXT", "KSTSignal") => "signal".into(),
+                ("MACDEXT" | "MACDFIX", "MACDHist") | ("MACD", "Hist") => "histogram".into(),
                 _ if name.bytes().all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()) => name.to_lowercase(),
                 _ => lower_first(name),
             };
@@ -173,7 +168,6 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
         let label = if input.label == "_" && (sig.inputs.len() == 1 || name == "MAVP") { "history" } else { &input.label };
         argument(label, &input.name)
     }));
-    let batch_input_call = list(sig.inputs.iter().map(|i| argument(&i.label, &i.name)));
     let kernel_batch_inputs = list(sig.inputs.iter().map(|i| format!("{}: {}", i.name, i.name)));
     let kernel_bar_inputs = list(sig.inputs.iter().map(|i| format!("{}: {}[index]", i.name, i.name)));
     let kernel_scalar_inputs = list(sig.inputs.iter().map(|i| format!("{}: {}", i.name, i.name)));
@@ -193,26 +187,38 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
         _ => return Err("unsupported Lookback declaration".into()),
     };
 
-    writeln!(source, "extension CalculationContext {{\n    public func {method}Lookback({options}){throws} -> Int {{").unwrap();
+    let mut validation = String::new();
     for p in &sig.options {
         if p.default_case.is_none() {
             let bounds = p.bounds.strip_prefix(p.kind).unwrap().trim_start_matches('(').trim_end_matches(')');
-            writeln!(source, "        _ = try Validation.{}({}, named: {:?}, in: {})", p.kind, p.name, p.name, bounds).unwrap();
+            writeln!(validation, "        _ = try Validation.{}({}, named: {:?}, in: {})", p.kind, p.name, p.name, bounds).unwrap();
         }
     }
     let resolved_lookback = format!("resolved{name}Lookback");
     if name == "MAVP" {
-        source.push_str("        guard optInMinPeriod <= optInMaxPeriod else {\n            throw CalculationError.invalidParameter(name: \"optInMinPeriod\")\n        }\n");
+        validation.push_str("        guard optInMinPeriod <= optInMaxPeriod else {\n            throw CalculationError.invalidParameter(name: \"optInMinPeriod\")\n        }\n");
     }
     if name == "FRAMA" {
-        source.push_str("        guard optInTimePeriod.isMultiple(of: 2) else {\n            throw CalculationError.invalidParameter(name: \"optInTimePeriod\")\n        }\n");
+        validation.push_str("        guard optInTimePeriod.isMultiple(of: 2) else {\n            throw CalculationError.invalidParameter(name: \"optInTimePeriod\")\n        }\n");
     }
     if name == "SQZMOM" {
-        source.push_str("        guard optInFactorNormal <= optInFactorWide else {\n            throw CalculationError.invalidParameter(name: \"optInFactorNormal\")\n        }\n        guard optInFactorNarrow <= optInFactorNormal else {\n            throw CalculationError.invalidParameter(name: \"optInFactorNarrow\")\n        }\n");
+        validation.push_str("        guard optInFactorNormal <= optInFactorWide else {\n            throw CalculationError.invalidParameter(name: \"optInFactorNormal\")\n        }\n        guard optInFactorNarrow <= optInFactorNormal else {\n            throw CalculationError.invalidParameter(name: \"optInFactorNarrow\")\n        }\n");
     }
-    let positional = joined(sig.options.iter().map(OptionParameter::resolved_arg));
+    let resolved_options: String = sig.options.iter().filter_map(|p| p.default_case.as_ref().map(|fallback|
+        format!("        let {0} = {0}.resolvingDefault(as: {fallback})\n", p.name)
+    )).collect();
+    let positional = joined(sig.options.iter().map(|p| p.name.clone()));
     let resolved_parameters = joined(sig.options.iter().map(|p| format!("_ {}: {}", p.name, p.ty)));
-    writeln!(source, "        return {resolved_lookback}({positional})\n    }}\n").unwrap();
+    writeln!(source, "extension CalculationContext {{\n    public func {method}Lookback({options}){throws} -> Int {{").unwrap();
+    let wrapper_lookback = if resolved_options.is_empty() {
+        write!(source, "{validation}        return {resolved_lookback}({positional})\n    }}\n\n").unwrap();
+        format!("{check}{method}Lookback({options_call})")
+    } else {
+        let validated = format!("validated{name}Lookback");
+        writeln!(source, "{resolved_options}        return try {validated}({positional})\n    }}\n").unwrap();
+        writeln!(source, "    private func {validated}({resolved_parameters}) throws -> Int {{\n{validation}        return {resolved_lookback}({positional})\n    }}\n").unwrap();
+        format!("try {validated}({positional})")
+    };
     writeln!(source, "    func {resolved_lookback}({resolved_parameters}) -> Int {{\n{lookback}    }}\n").unwrap();
     let shift_options = if function.has_display_shift() {
         let separator = if options.is_empty() { "" } else { ", " };
@@ -240,7 +246,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     let finite_checks = sig.inputs.iter().filter(|i| i.kind == "real")
         .map(|i| format!("        try Validation.finite({}, series: {:?})\n", i.name, i.name)).collect::<String>();
     writeln!(source, "    public func {swift_method}(\n        {}{public_options}range: ClosedRange<Int>? = nil\n    ) throws -> BatchResult<{batch}> {{", signature_inputs(false)).unwrap();
-    writeln!(source, "        let lookback = {check}{method}Lookback({options_call})\n        let range = {}", range_check("range")).unwrap();
+    writeln!(source, "{resolved_options}        let lookback = {wrapper_lookback}\n        let range = {}", range_check("range")).unwrap();
     source.push_str(&finite_checks);
     // These child calculations may start before the aligned public range.
     let requested_start = if matches!(name.as_str(), "BBANDS" | "BBW" | "PERCENTB" | "APO") {
@@ -261,7 +267,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     };
     writeln!(source, "        return (stream, BatchResult(outputOffset: stream.outputRange.lowerBound, values: {filled}))\n    }}\n").unwrap();
     writeln!(source, "    private func seed{name}(\n        {}{public_options}emit: ({value}) -> Void\n    ) throws -> {stream} {{", signature_inputs(true)).unwrap();
-    writeln!(source, "        let lookback = {check}{method}Lookback({options_call})\n        _ = {}", range_check("nil")).unwrap();
+    writeln!(source, "{resolved_options}        let lookback = {wrapper_lookback}\n        _ = {}", range_check("nil")).unwrap();
     source.push_str(&finite_checks);
     writeln!(source, "        try Validation.history(count: {primary}.count, lookback: lookback)").unwrap();
     let update_result = if function.is_candlestick() {
@@ -279,6 +285,20 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
         sig.inputs.iter().filter(|i| i.kind == "real").map(|i| format!("        try Validation.finite({}, series: {:?}, index: nextIndex)\n", i.name, i.name)).collect::<String>());
     writeln!(source, "\n    public func peek({scalar_inputs}) throws -> {value} {{\n{scalar_validation}        return kernel.peek({kernel_scalar_inputs}index: nextIndex)\n    }}").unwrap();
     writeln!(source, "\n    @discardableResult\n    public mutating func update({scalar_inputs}) throws -> {value} {{\n{scalar_validation}        value = kernel.update({kernel_scalar_inputs}index: nextIndex){update_result}\n        nextIndex += 1\n        return value\n    }}\n}}\n").unwrap();
+
+    source.push_str(&definition(function, row)?);
+    Ok(source)
+}
+
+pub fn definition(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
+    let sig = Signature::new(row)?;
+    let name = &row.name;
+    let method = name.to_lowercase();
+    let swift_method = identifier(&method);
+    let mut source = String::new();
+    let batch_input_call = list(sig.inputs.iter().map(|i| argument(&i.label, &i.name)));
+    let call_options = list(sig.options.iter().map(|p| format!("{}: {}", p.label, p.name)));
+    let options_call = joined(sig.options.iter().map(|p| format!("{}: {}", p.label, p.name)));
 
     writeln!(source, "extension FunctionDefinition {{\n    static let {swift_method} = FunctionDefinition(\n        metadata: FunctionMetadata(\n            identifier: {name:?}, group: {:?}, name: {:?},", function.group, row.hint).unwrap();
     for (label, fields) in [("inputs", &sig.inputs), ("outputs", &sig.outputs)] {
@@ -304,23 +324,41 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
             }
         }
     }
-    writeln!(source, "            supportsStreaming: {}\n        )\n    ) {{ context, inputs, {}, range in", function.streaming, if sig.options.is_empty() { "_" } else { "parameters" }).unwrap();
+    let parameter_arg = if sig.options.is_empty() { "_" } else { "parameters" };
+    let check = if sig.options.is_empty() { "" } else { "try " };
+    let shift_call = if function.has_display_shift() {
+        format!("outputIndex: outputIndex{}", if options_call.is_empty() {
+            String::new()
+        } else { format!(", {options_call}") })
+    } else { options_call.clone() };
+    let shift_check = if function.has_display_shift() { "try " } else { check };
+    let output_index = if function.has_display_shift() { "let outputIndex" } else { "outputIndex != nil" };
+    let parameters = parameter_decoding(&sig, "            ");
+    writeln!(source, "            supportsStreaming: {}\n        ),\n        query: {{ context, {parameter_arg}, outputIndex in", function.streaming).unwrap();
+    source.push_str(&parameters);
+    writeln!(source, "            if {output_index} {{\n                return {shift_check}context.{method}DisplayShift({shift_call})\n            }}\n            return {check}context.{method}Lookback({options_call})\n        }}\n    ) {{ context, inputs, {parameter_arg}, range in").unwrap();
     for i in &sig.inputs {
         writeln!(source, "        guard case let .{}({}) = inputs[{:?}] else {{\n            throw CalculationError.invalidInput(name: {:?})\n        }}", i.kind, i.name, i.name, i.name).unwrap();
     }
-    for p in &sig.options {
-        let field = if p.default_case.is_some() { format!("{}Raw", p.name) } else { p.name.clone() };
-        writeln!(source, "        guard case let .{}({}) = parameters[{:?}] ?? .{}({}) else {{\n            throw CalculationError.invalidParameter(name: {:?})\n        }}", p.kind, field, p.name, p.kind, p.default, p.name).unwrap();
-        if p.default_case.is_some() {
-            writeln!(source, "        guard let {} = MovingAverageType(rawValue: {field}) else {{\n            throw CalculationError.invalidParameter(name: {:?})\n        }}", p.name, p.name).unwrap();
-        }
-    }
+    source.push_str(&parameter_decoding(&sig, "        "));
     let outputs = joined(sig.outputs.iter().map(|o| {
         let accessor = if sig.outputs.len() == 1 { String::new() } else { format!(".{}", o.label) };
         format!("{:?}: .{}(result.values{accessor})", o.name, o.kind)
     }));
     writeln!(source, "        let result = try context.{swift_method}({batch_input_call}{call_options}range: range)\n        return BatchResult(outputOffset: result.outputOffset, values: [{outputs}])\n    }}\n}}\n").unwrap();
     Ok(source)
+}
+
+fn parameter_decoding(sig: &Signature, indent: &str) -> String {
+    let mut source = String::new();
+    for p in &sig.options {
+        let field = if p.default_case.is_some() { format!("{}Raw", p.name) } else { p.name.clone() };
+        writeln!(source, "{indent}guard case let .{}({}) = parameters[{:?}] ?? .{}({}) else {{\n{indent}    throw CalculationError.invalidParameter(name: {:?})\n{indent}}}", p.kind, field, p.name, p.kind, p.default, p.name).unwrap();
+        if p.default_case.is_some() {
+            writeln!(source, "{indent}guard let {} = MovingAverageType(rawValue: {field}) else {{\n{indent}    throw CalculationError.invalidParameter(name: {:?})\n{indent}}}", p.name, p.name).unwrap();
+        }
+    }
+    source
 }
 
 pub fn argument(label: &str, value: &str) -> String {

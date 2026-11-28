@@ -123,7 +123,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(14) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.plus_diDisplayShift(period: optInTimePeriod)
+            }
+            return try context.plus_diLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -143,6 +152,8 @@ extension FunctionDefinition {
 }
 
 
+// The pinned plus_di.c period-one arm uses one raw movement and normalizes by true range.
+// The longer-period arm uses the Wilder seed and recurrence.
 enum PLUS_DILeg: DirectionalLeg {
     static let positive = true
     static let usesTrueRange = true

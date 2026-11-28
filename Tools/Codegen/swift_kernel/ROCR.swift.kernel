@@ -1,3 +1,5 @@
+// The pinned rocr.c Batch and Stream compute the price ratio
+// against the same period-lagged input.
 typealias ROCRKernel = RateOfChangeKernel<ROCRFormula>
 
 enum ROCRFormula: RateOfChangeFormula {

@@ -141,7 +141,22 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outRealLowerBand", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(20) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .integer(optInATRPeriod) = parameters["optInATRPeriod"] ?? .integer(10) else {
+                throw CalculationError.invalidParameter(name: "optInATRPeriod")
+            }
+            guard case let .real(optInNbDev) = parameters["optInNbDev"] ?? .real(2.0) else {
+                throw CalculationError.invalidParameter(name: "optInNbDev")
+            }
+            if outputIndex != nil {
+                return try context.kcDisplayShift(period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev)
+            }
+            return try context.kcLookback(period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

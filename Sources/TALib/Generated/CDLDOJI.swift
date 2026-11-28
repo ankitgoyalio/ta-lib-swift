@@ -184,9 +184,7 @@ public struct CDLDOJIStream: Sendable {
 extension FunctionDefinition {
     static let cdldoji = FunctionDefinition(
         metadata: FunctionMetadata(
-            identifier: "CDLDOJI",
-            group: "Pattern Recognition",
-            name: "Doji",
+            identifier: "CDLDOJI", group: "Pattern Recognition", name: "Doji",
             inputs: [
                 SeriesMetadata(name: "inOpen", kind: .real),
                 SeriesMetadata(name: "inHigh", kind: .real),
@@ -194,19 +192,31 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "inClose", kind: .real),
             ],
             parameters: [],
-            outputs: [SeriesMetadata(name: "outInteger", kind: .integer)],
+            outputs: [
+                SeriesMetadata(name: "outInteger", kind: .integer),
+            ],
             supportsStreaming: true
-        )
-    ) { context, inputs, _, range in
-        func real(_ name: String) throws -> [Double] {
-            guard case let .real(values) = inputs[name] else {
-                throw CalculationError.invalidInput(name: name)
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.cdldojiDisplayShift()
             }
-            return values
+            return context.cdldojiLookback()
         }
-        let result = try context.cdldoji(
-            open: real("inOpen"), high: real("inHigh"), low: real("inLow"), close: real("inClose"), range: range
-        )
+    ) { context, inputs, _, range in
+        guard case let .real(inOpen) = inputs["inOpen"] else {
+            throw CalculationError.invalidInput(name: "inOpen")
+        }
+        guard case let .real(inHigh) = inputs["inHigh"] else {
+            throw CalculationError.invalidInput(name: "inHigh")
+        }
+        guard case let .real(inLow) = inputs["inLow"] else {
+            throw CalculationError.invalidInput(name: "inLow")
+        }
+        guard case let .real(inClose) = inputs["inClose"] else {
+            throw CalculationError.invalidInput(name: "inClose")
+        }
+        let result = try context.cdldoji(open: inOpen, high: inHigh, low: inLow, close: inClose, range: range)
         return BatchResult(outputOffset: result.outputOffset, values: ["outInteger": .integer(result.values)])
     }
 }

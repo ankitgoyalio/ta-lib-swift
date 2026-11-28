@@ -124,7 +124,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .real(optInLimitMove) = parameters["optInLimitMove"] ?? .real(3.0) else {
+                throw CalculationError.invalidParameter(name: "optInLimitMove")
+            }
+            if outputIndex != nil {
+                return try context.asiDisplayShift(limitMove: optInLimitMove)
+            }
+            return try context.asiLookback(limitMove: optInLimitMove)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inOpen) = inputs["inOpen"] else {
             throw CalculationError.invalidInput(name: "inOpen")

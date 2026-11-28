@@ -1,3 +1,5 @@
+// The pinned kurtosis.c Batch and Stream rebuild shifted central moments
+// in window order and preserve IEEE NaN for a flat window.
 struct KURTOSISKernel: Sendable {
     private var statistic: RollingStatistic<Kurtosis>
 

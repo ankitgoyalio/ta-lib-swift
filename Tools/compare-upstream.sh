@@ -59,9 +59,7 @@ swift_bin=$(swift build --package-path "$root/Tools/Regression" --scratch-path "
 cp "$swift_bin/SwiftServer" "$build/bin/ta_codegen_serve_swift.new"
 mv -f "$build/bin/ta_codegen_serve_swift.new" "$build/bin/ta_codegen_serve_swift"
 cc -O2 -ffp-contract=off -I "$staging/include" -I "$staging/src/tools/ta_regtest" \
-    "$root/Tools/Regression/reference.c" "$root/Tools/Regression/ema_reference.c" \
-    "$root/Tools/Regression/cdldoji_reference.c" "$root/Tools/Regression/macd_reference.c" \
-    "$root/Tools/Regression/metadata_reference.c" "$build/libta-lib.a" -o "$build/bin/ta_swift_reference.new"
+    "$root/Tools/Regression/reference.c" "$root/Tools/Regression/metadata_reference.c" "$build/libta-lib.a" -o "$build/bin/ta_swift_reference.new"
 mv -f "$build/bin/ta_swift_reference.new" "$build/bin/ta_swift_reference"
 
 cd "$build/bin"

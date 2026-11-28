@@ -179,16 +179,8 @@ pub fn generate(inputs: &Path, revision: &str) -> String {
 
     include_str!("EMA.swift.template")
         .replace("@REVISION@", revision)
-        .replace("@IDENTIFIER@", &function.name)
-        .replace("@GROUP@", &function.group)
-        .replace("@NAME@", function.hint.as_deref().expect("function hint"))
         .replace("@INPUT@", &input.name)
-        .replace("@OUTPUT@", &output.name)
         .replace("@PARAMETER@", &parameter.name)
-        .replace(
-            "@PARAMETER_NAME@",
-            parameter.display_name.as_deref().expect("display name"),
-        )
         .replace("@DEFAULT@", &default.to_string())
         .replace("@MIN@", &min.to_string())
         .replace("@MAX@", &max.to_string())
@@ -196,7 +188,6 @@ pub fn generate(inputs: &Path, revision: &str) -> String {
         .replace("@PRECISION4@", &render(&expand_count(precision4)))
         .replace("@PRECISION8@", &render(&expand_count(precision8)))
         .replace("@IDENTITY_PERIOD@", &identity_period.to_string())
-        .replace("@STREAMING@", &function.streaming.to_string())
         .replace("@COEFFICIENTS@", &coefficients)
         .replace(
             "@RECURRENCE@",

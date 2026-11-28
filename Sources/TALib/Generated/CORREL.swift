@@ -114,7 +114,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(30) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.correlDisplayShift(period: optInTimePeriod)
+            }
+            return try context.correlLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal0) = inputs["inReal0"] else {
             throw CalculationError.invalidInput(name: "inReal0")
@@ -130,6 +139,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned correl.c Batch and Stream use shifted bivariate moments.
+// The shared state keeps the same window order when it rebuilds the sums.
 struct CORRELKernel: Sendable {
     private var statistic: RollingStatistic<Correlation>
 

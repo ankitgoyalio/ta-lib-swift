@@ -5,9 +5,6 @@ import TALib
 let streamRegistration: [String: StreamBinding] = [
     "AC": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.acLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 5), slowPeriod: try fields.integer("optInSlowPeriod", default: 34), signalPeriod: try fields.integer("optInSignalPeriod", default: 5))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -51,9 +48,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ACCBANDS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.accbandsLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -95,9 +89,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ACOS": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.acosLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -133,9 +124,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "AD": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.adLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -177,9 +165,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ADD": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.addLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal0 = try inputs[0].realValues()
             let inReal1 = try inputs[1].realValues()
@@ -217,9 +202,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ADOSC": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.adoscLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 3), slowPeriod: try fields.integer("optInSlowPeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -265,9 +247,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ADR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.adrLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -308,9 +287,6 @@ let streamRegistration: [String: StreamBinding] = [
     "ADX": StreamBinding(
         unstableFunction: .adx,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.adxLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -353,9 +329,6 @@ let streamRegistration: [String: StreamBinding] = [
     "ADXR": StreamBinding(
         unstableFunction: .adx,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.adxrLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -397,9 +370,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ALMA": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.almaLookback(period: try fields.integer("optInTimePeriod", default: 9), sigma: try fields.real("optInSigma", default: 6.0), offset: try fields.real("optInOffset", default: 0.85))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 9)
@@ -441,9 +411,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "AO": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.aoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 5), slowPeriod: try fields.integer("optInSlowPeriod", default: 34))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -485,9 +452,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "APO": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.apoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), maType: try fields.movingAverageType("optInMAType", default: 1))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
@@ -529,9 +493,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "AROON": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.aroonLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -571,9 +532,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "AROONOSC": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.aroonoscLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -613,9 +571,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ASI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.asiLookback(limitMove: try fields.real("optInLimitMove", default: 3.0))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -659,9 +614,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ASIN": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.asinLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -697,9 +649,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ATAN": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.atanLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -736,9 +685,6 @@ let streamRegistration: [String: StreamBinding] = [
     "ATR": StreamBinding(
         unstableFunction: .atr,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.atrLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -780,9 +726,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "AVGDEV": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.avgdevLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -820,9 +763,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "AVGPRICE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.avgpriceLookback()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -865,9 +805,6 @@ let streamRegistration: [String: StreamBinding] = [
     "BBANDS": StreamBinding(
         additionalUnstableFunctions: [.ema, .kama, .mama, .rma, .t3, .vidya],
         comparison: .exact,
-        lookback: { context, fields in
-            try context.bbandsLookback(period: try fields.integer("optInTimePeriod", default: 20), nbDevUp: try fields.real("optInNbDevUp", default: 2.0), nbDevDn: try fields.real("optInNbDevDn", default: 2.0), maType: try fields.movingAverageType("optInMAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -911,9 +848,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "BBW": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.bbwLookback(period: try fields.integer("optInTimePeriod", default: 20), nbDevUp: try fields.real("optInNbDevUp", default: 2.0), nbDevDn: try fields.real("optInNbDevDn", default: 2.0), maType: try fields.movingAverageType("optInMAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -957,9 +891,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "BETA": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.betaLookback(period: try fields.integer("optInTimePeriod", default: 5))
-        },
         open: { context, fields, inputs, operation in
             let inReal0 = try inputs[0].realValues()
             let inReal1 = try inputs[1].realValues()
@@ -999,9 +930,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "BOP": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.bopLookback()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1043,9 +971,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CCI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cciLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -1087,12 +1012,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDL2CROWS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdl2crowsLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdl2crowsDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1134,12 +1053,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDL3BLACKCROWS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdl3blackcrowsLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdl3blackcrowsDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1181,12 +1094,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDL3INSIDE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdl3insideLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdl3insideDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1228,12 +1135,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDL3LINESTRIKE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdl3linestrikeLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdl3linestrikeDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1275,12 +1176,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDL3OUTSIDE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdl3outsideLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdl3outsideDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1322,12 +1217,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDL3STARSINSOUTH": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdl3starsinsouthLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdl3starsinsouthDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1369,12 +1258,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDL3WHITESOLDIERS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdl3whitesoldiersLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdl3whitesoldiersDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1416,12 +1299,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLABANDONEDBABY": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cdlabandonedbabyLookback(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
-        candleDisplayShift: { context, fields in
-            try context.cdlabandonedbabyDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1465,12 +1342,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLADVANCEBLOCK": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdladvanceblockLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdladvanceblockDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1512,12 +1383,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLBELTHOLD": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlbeltholdLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlbeltholdDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1559,12 +1424,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLBREAKAWAY": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlbreakawayLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlbreakawayDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1606,12 +1465,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLCLOSINGMARUBOZU": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlclosingmarubozuLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlclosingmarubozuDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1653,12 +1506,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLCONCEALBABYSWALL": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlconcealbabyswallLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlconcealbabyswallDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1700,12 +1547,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLCOUNTERATTACK": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlcounterattackLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlcounterattackDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1747,12 +1588,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLDARKCLOUDCOVER": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cdldarkcloudcoverLookback(penetration: try fields.real("optInPenetration", default: 0.5))
-        },
-        candleDisplayShift: { context, fields in
-            try context.cdldarkcloudcoverDisplayShift(penetration: try fields.real("optInPenetration", default: 0.5))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1795,13 +1630,8 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLDOJI": StreamBinding(
+        checksBatchFixtures: true,
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdldojiLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdldojiDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1843,12 +1673,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLDOJISTAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdldojistarLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdldojistarDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1890,12 +1714,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLDRAGONFLYDOJI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdldragonflydojiLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdldragonflydojiDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1937,12 +1755,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLENGULFING": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlengulfingLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlengulfingDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -1984,12 +1796,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLEVENINGDOJISTAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cdleveningdojistarLookback(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
-        candleDisplayShift: { context, fields in
-            try context.cdleveningdojistarDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2033,12 +1839,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLEVENINGSTAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cdleveningstarLookback(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
-        candleDisplayShift: { context, fields in
-            try context.cdleveningstarDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2082,12 +1882,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLGAPSIDESIDEWHITE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlgapsidesidewhiteLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlgapsidesidewhiteDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2129,12 +1923,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLGRAVESTONEDOJI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlgravestonedojiLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlgravestonedojiDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2176,12 +1964,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLHAMMER": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlhammerLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlhammerDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2223,12 +2005,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLHANGINGMAN": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlhangingmanLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlhangingmanDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2270,12 +2046,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLHARAMI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlharamiLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlharamiDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2317,12 +2087,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLHARAMICROSS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlharamicrossLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlharamicrossDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2364,12 +2128,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLHIGHWAVE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlhighwaveLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlhighwaveDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2411,12 +2169,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLHIKKAKE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlhikkakeLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlhikkakeDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2458,12 +2210,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLHIKKAKEMOD": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlhikkakemodLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlhikkakemodDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2505,12 +2251,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLHOMINGPIGEON": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlhomingpigeonLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlhomingpigeonDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2552,12 +2292,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLIDENTICAL3CROWS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlidentical3crowsLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlidentical3crowsDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2599,12 +2333,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLINNECK": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlinneckLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlinneckDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2646,12 +2374,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLINVERTEDHAMMER": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlinvertedhammerLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlinvertedhammerDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2693,12 +2415,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLKICKING": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlkickingLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlkickingDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2740,12 +2456,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLKICKINGBYLENGTH": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlkickingbylengthLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlkickingbylengthDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2787,12 +2497,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLLADDERBOTTOM": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlladderbottomLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlladderbottomDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2834,12 +2538,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLLONGLEGGEDDOJI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdllongleggeddojiLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdllongleggeddojiDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2881,12 +2579,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLLONGLINE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdllonglineLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdllonglineDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2928,12 +2620,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLMARUBOZU": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlmarubozuLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlmarubozuDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -2975,12 +2661,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLMATCHINGLOW": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlmatchinglowLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlmatchinglowDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3022,12 +2702,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLMATHOLD": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cdlmatholdLookback(penetration: try fields.real("optInPenetration", default: 0.5))
-        },
-        candleDisplayShift: { context, fields in
-            try context.cdlmatholdDisplayShift(penetration: try fields.real("optInPenetration", default: 0.5))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3071,12 +2745,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLMORNINGDOJISTAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cdlmorningdojistarLookback(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
-        candleDisplayShift: { context, fields in
-            try context.cdlmorningdojistarDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3120,12 +2788,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLMORNINGSTAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cdlmorningstarLookback(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
-        candleDisplayShift: { context, fields in
-            try context.cdlmorningstarDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3169,12 +2831,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLONNECK": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlonneckLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlonneckDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3216,12 +2872,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLPIERCING": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlpiercingLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlpiercingDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3263,12 +2913,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLRICKSHAWMAN": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlrickshawmanLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlrickshawmanDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3310,12 +2954,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLRISEFALL3METHODS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlrisefall3methodsLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlrisefall3methodsDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3357,12 +2995,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLSEPARATINGLINES": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlseparatinglinesLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlseparatinglinesDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3404,12 +3036,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLSHOOTINGSTAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlshootingstarLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlshootingstarDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3451,12 +3077,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLSHORTLINE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlshortlineLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlshortlineDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3498,12 +3118,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLSPINNINGTOP": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlspinningtopLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlspinningtopDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3545,12 +3159,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLSTALLEDPATTERN": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlstalledpatternLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlstalledpatternDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3592,12 +3200,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLSTICKSANDWICH": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlsticksandwichLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlsticksandwichDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3639,12 +3241,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLTAKURI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdltakuriLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdltakuriDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3686,12 +3282,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLTASUKIGAP": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdltasukigapLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdltasukigapDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3733,12 +3323,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLTHRUSTING": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlthrustingLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlthrustingDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3780,12 +3364,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLTRISTAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdltristarLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdltristarDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3827,12 +3405,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLUNIQUE3RIVER": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlunique3riverLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlunique3riverDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3874,12 +3446,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLUPSIDEGAP2CROWS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlupsidegap2crowsLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlupsidegap2crowsDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3921,12 +3487,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CDLXSIDEGAP3METHODS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cdlxsidegap3methodsLookback()
-        },
-        candleDisplayShift: { context, fields in
-            context.cdlxsidegap3methodsDisplayShift()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -3968,9 +3528,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CEIL": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.ceilLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -4006,9 +3563,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CG": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cgLookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
@@ -4046,9 +3600,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CHOP": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.chopLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -4090,9 +3641,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CHOPTR": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.choptrLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -4135,9 +3683,6 @@ let streamRegistration: [String: StreamBinding] = [
     "CKSP": StreamBinding(
         unstableFunction: .atr,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.ckspLookback(period: try fields.integer("optInTimePeriod", default: 10), multiplier: try fields.real("optInMultiplier", default: 1.0), stopPeriod: try fields.integer("optInStopPeriod", default: 9))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -4183,9 +3728,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CMF": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cmfLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -4230,9 +3772,6 @@ let streamRegistration: [String: StreamBinding] = [
     "CMO": StreamBinding(
         unstableFunction: .cmo,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cmoLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -4270,9 +3809,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CMOU": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cmouLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -4310,9 +3846,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "COPPOCK": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.coppockLookback(wMAPeriod: try fields.integer("optInWMAPeriod", default: 10), rOC1Period: try fields.integer("optInROC1Period", default: 11), rOC2Period: try fields.integer("optInROC2Period", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInWMAPeriod = try fields.integer("optInWMAPeriod", default: 10)
@@ -4354,9 +3887,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CORREL": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.correlLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal0 = try inputs[0].realValues()
             let inReal1 = try inputs[1].realValues()
@@ -4396,9 +3926,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "COS": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.cosLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -4434,9 +3961,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "COSH": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.coshLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -4472,9 +3996,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CRSI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.crsiLookback(period: try fields.integer("optInTimePeriod", default: 3), streakPeriod: try fields.integer("optInStreakPeriod", default: 2), rankPeriod: try fields.integer("optInRankPeriod", default: 100))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 3)
@@ -4516,9 +4037,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CTI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.ctiLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -4556,9 +4074,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CUMSUM": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.cumsumLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -4594,9 +4109,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "CVI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.cviLookback(period: try fields.integer("optInTimePeriod", default: 10), rocPeriod: try fields.integer("optInROCPeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -4639,9 +4151,6 @@ let streamRegistration: [String: StreamBinding] = [
     "DEMA": StreamBinding(
         unstableFunction: .ema,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.demaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -4679,9 +4188,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "DIV": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.divLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal0 = try inputs[0].realValues()
             let inReal1 = try inputs[1].realValues()
@@ -4719,9 +4225,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "DONCHIAN": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.donchianLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -4761,9 +4264,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "DOSC": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.doscLookback(period: try fields.integer("optInTimePeriod", default: 14), firstPeriod: try fields.integer("optInFirstPeriod", default: 5), secondPeriod: try fields.integer("optInSecondPeriod", default: 3), signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -4807,9 +4307,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "DPO": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.dpoLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -4848,9 +4345,6 @@ let streamRegistration: [String: StreamBinding] = [
     "DX": StreamBinding(
         unstableFunction: .dx,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.dxLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -4892,9 +4386,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "EFI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.efiLookback(period: try fields.integer("optInTimePeriod", default: 13))
-        },
         open: { context, fields, inputs, operation in
             let inClose = try inputs[0].realValues()
             let inVolume = try inputs[1].realValues()
@@ -4934,10 +4425,8 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "EMA": StreamBinding(
         unstableFunction: .ema,
+        checksBatchFixtures: true,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.emaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -4975,9 +4464,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "EMV": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.emvLookback(period: try fields.integer("optInTimePeriod", default: 14), volumeDivisor: try fields.real("optInVolumeDivisor", default: 10000.0))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5021,9 +4507,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ER": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.erLookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
@@ -5061,9 +4544,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ERI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.eriLookback(period: try fields.integer("optInTimePeriod", default: 13))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5105,9 +4585,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "EXP": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.expLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -5144,9 +4621,6 @@ let streamRegistration: [String: StreamBinding] = [
     "FISHER": StreamBinding(
         unstableFunction: .fisher,
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.fisherLookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5186,9 +4660,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "FLOOR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.floorLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -5224,9 +4695,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "FOSC": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.foscLookback(period: try fields.integer("optInTimePeriod", default: 5))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
@@ -5264,9 +4732,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "FRACTAL": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.fractalLookback(leftBars: try fields.integer("optInLeftBars", default: 2), rightBars: try fields.integer("optInRightBars", default: 2))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5309,9 +4774,6 @@ let streamRegistration: [String: StreamBinding] = [
     "FRAMA": StreamBinding(
         unstableFunction: .frama,
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.framaLookback(period: try fields.integer("optInTimePeriod", default: 16))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5352,9 +4814,6 @@ let streamRegistration: [String: StreamBinding] = [
     "HA": StreamBinding(
         unstableFunction: .ha,
         comparison: .exact,
-        lookback: { context, fields in
-            context.haLookback()
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -5396,9 +4855,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "HMA": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.hmaLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -5437,9 +4893,6 @@ let streamRegistration: [String: StreamBinding] = [
     "HT_DCPERIOD": StreamBinding(
         unstableFunction: .htDcperiod,
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.ht_dcperiodLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -5476,9 +4929,6 @@ let streamRegistration: [String: StreamBinding] = [
     "HT_DCPHASE": StreamBinding(
         unstableFunction: .htDcphase,
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.ht_dcphaseLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -5515,9 +4965,6 @@ let streamRegistration: [String: StreamBinding] = [
     "HT_PHASOR": StreamBinding(
         unstableFunction: .htPhasor,
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.ht_phasorLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -5554,9 +5001,6 @@ let streamRegistration: [String: StreamBinding] = [
     "HT_SINE": StreamBinding(
         unstableFunction: .htSine,
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.ht_sineLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -5593,9 +5037,6 @@ let streamRegistration: [String: StreamBinding] = [
     "HT_TRENDLINE": StreamBinding(
         unstableFunction: .htTrendline,
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.ht_trendlineLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -5632,9 +5073,6 @@ let streamRegistration: [String: StreamBinding] = [
     "HT_TRENDMODE": StreamBinding(
         unstableFunction: .htTrendmode,
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.ht_trendmodeLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -5670,9 +5108,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "IBS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.ibsLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5712,9 +5147,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ICHIMOKU": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.ichimokuLookback(tenkanPeriod: try fields.integer("optInTenkanPeriod", default: 9), kijunPeriod: try fields.integer("optInKijunPeriod", default: 26), senkouBPeriod: try fields.integer("optInSenkouBPeriod", default: 52))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5758,9 +5190,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "IMI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.imiLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inClose = try inputs[1].realValues()
@@ -5801,9 +5230,6 @@ let streamRegistration: [String: StreamBinding] = [
     "KAMA": StreamBinding(
         unstableFunction: .kama,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.kamaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -5842,9 +5268,6 @@ let streamRegistration: [String: StreamBinding] = [
     "KC": StreamBinding(
         additionalUnstableFunctions: [.ema, .atr],
         comparison: .exact,
-        lookback: { context, fields in
-            try context.kcLookback(period: try fields.integer("optInTimePeriod", default: 20), atrPeriod: try fields.integer("optInATRPeriod", default: 10), nbDev: try fields.real("optInNbDev", default: 2.0))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5890,9 +5313,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "KDJ": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.kdjLookback(fastKPeriod: try fields.integer("optInFastK_Period", default: 9), slowKPeriod: try fields.integer("optInSlowK_Period", default: 3), slowKMAType: try fields.movingAverageType("optInSlowK_MAType", default: 13), slowDPeriod: try fields.integer("optInSlowD_Period", default: 3), slowDMAType: try fields.movingAverageType("optInSlowD_MAType", default: 13))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -5942,9 +5362,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "KST": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.kstLookback(rOC1Period: try fields.integer("optInROC1Period", default: 10), rOC2Period: try fields.integer("optInROC2Period", default: 15), rOC3Period: try fields.integer("optInROC3Period", default: 20), rOC4Period: try fields.integer("optInROC4Period", default: 30), sMA1Period: try fields.integer("optInSMA1Period", default: 10), sMA2Period: try fields.integer("optInSMA2Period", default: 10), sMA3Period: try fields.integer("optInSMA3Period", default: 10), sMA4Period: try fields.integer("optInSMA4Period", default: 15), signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInROC1Period = try fields.integer("optInROC1Period", default: 10)
@@ -5998,9 +5415,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "KSTEXT": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.kstextLookback(rOC1Period: try fields.integer("optInROC1Period", default: 10), rOC2Period: try fields.integer("optInROC2Period", default: 15), rOC3Period: try fields.integer("optInROC3Period", default: 20), rOC4Period: try fields.integer("optInROC4Period", default: 30), mA1Period: try fields.integer("optInMA1Period", default: 10), mA2Period: try fields.integer("optInMA2Period", default: 10), mA3Period: try fields.integer("optInMA3Period", default: 10), mA4Period: try fields.integer("optInMA4Period", default: 15), signalPeriod: try fields.integer("optInSignalPeriod", default: 9), rOCMAType: try fields.movingAverageType("optInROCMAType", default: 0), signalMAType: try fields.movingAverageType("optInSignalMAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInROC1Period = try fields.integer("optInROC1Period", default: 10)
@@ -6058,9 +5472,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "KURTOSIS": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.kurtosisLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -6098,9 +5509,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "KVO": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.kvoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 34), slowPeriod: try fields.integer("optInSlowPeriod", default: 55), signalPeriod: try fields.integer("optInSignalPeriod", default: 13))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -6148,9 +5556,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "LINEARREG": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.linearregLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -6188,9 +5593,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "LINEARREG_ANGLE": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.linearreg_angleLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -6228,9 +5630,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "LINEARREG_INTERCEPT": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.linearreg_interceptLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -6268,9 +5667,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "LINEARREG_SLOPE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.linearreg_slopeLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -6308,9 +5704,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "LN": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.lnLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -6346,9 +5739,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "LOG10": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.log10Lookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -6385,9 +5775,6 @@ let streamRegistration: [String: StreamBinding] = [
     "MA": StreamBinding(
         additionalUnstableFunctions: [.ema, .kama, .mama, .rma, .t3, .vidya],
         comparison: .exact,
-        lookback: { context, fields in
-            try context.maLookback(period: try fields.integer("optInTimePeriod", default: 30), maType: try fields.movingAverageType("optInMAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -6427,10 +5814,8 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MACD": StreamBinding(
         unstableFunction: .ema,
+        checksBatchFixtures: true,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.macdLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
@@ -6472,9 +5857,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MACDEXT": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.macdextLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), fastMAType: try fields.movingAverageType("optInFastMAType", default: 0), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), slowMAType: try fields.movingAverageType("optInSlowMAType", default: 0), signalPeriod: try fields.integer("optInSignalPeriod", default: 9), signalMAType: try fields.movingAverageType("optInSignalMAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
@@ -6522,9 +5904,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MACDFIX": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.macdfixLookback(signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
@@ -6563,9 +5942,6 @@ let streamRegistration: [String: StreamBinding] = [
     "MAMA": StreamBinding(
         unstableFunction: .mama,
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.mamaLookback(fastLimit: try fields.real("optInFastLimit", default: 0.5), slowLimit: try fields.real("optInSlowLimit", default: 0.05))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInFastLimit = try fields.real("optInFastLimit", default: 0.5)
@@ -6605,9 +5981,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MARKETFI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.marketfiLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -6647,9 +6020,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MASSI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.massiLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 9), slowPeriod: try fields.integer("optInSlowPeriod", default: 25))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -6693,9 +6063,6 @@ let streamRegistration: [String: StreamBinding] = [
         additionalUnstableFunctions: [.ema, .kama, .mama, .rma, .t3, .vidya],
         inputAliases: ["inReal": "inReal0", "inPeriods": "inReal1"],
         comparison: .exact,
-        lookback: { context, fields in
-            try context.mavpLookback(minPeriod: try fields.integer("optInMinPeriod", default: 2), maxPeriod: try fields.integer("optInMaxPeriod", default: 30), maType: try fields.movingAverageType("optInMAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let inPeriods = try inputs[1].realValues()
@@ -6739,9 +6106,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MAX": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.maxLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -6779,9 +6143,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MAXINDEX": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.maxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -6820,9 +6181,6 @@ let streamRegistration: [String: StreamBinding] = [
     "MCGD": StreamBinding(
         unstableFunction: .mcgd,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.mcgdLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -6860,9 +6218,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MEDIAN": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.medianLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -6900,9 +6255,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MEDPRICE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.medpriceLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -6940,9 +6292,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MFI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.mfiLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -6986,9 +6335,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MIDPOINT": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.midpointLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -7026,9 +6372,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MIDPRICE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.midpriceLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -7068,9 +6411,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MIN": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.minLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -7108,9 +6448,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MININDEX": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.minindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -7148,9 +6485,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MINMAX": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.minmaxLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -7188,9 +6522,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MINMAXINDEX": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.minmaxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -7229,9 +6560,6 @@ let streamRegistration: [String: StreamBinding] = [
     "MINUS_DI": StreamBinding(
         unstableFunction: .minusDi,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.minus_diLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -7274,9 +6602,6 @@ let streamRegistration: [String: StreamBinding] = [
     "MINUS_DM": StreamBinding(
         unstableFunction: .minusDm,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.minus_dmLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -7316,9 +6641,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MOM": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.momLookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
@@ -7356,9 +6678,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MULT": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.multLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal0 = try inputs[0].realValues()
             let inReal1 = try inputs[1].realValues()
@@ -7397,9 +6716,6 @@ let streamRegistration: [String: StreamBinding] = [
     "NATR": StreamBinding(
         unstableFunction: .natr,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.natrLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -7441,9 +6757,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "NVI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.nviLookback()
-        },
         open: { context, fields, inputs, operation in
             let inClose = try inputs[0].realValues()
             let inVolume = try inputs[1].realValues()
@@ -7481,9 +6794,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "OBV": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.obvLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let inVolume = try inputs[1].realValues()
@@ -7521,9 +6831,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "PERCENTB": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.percentbLookback(period: try fields.integer("optInTimePeriod", default: 20), nbDevUp: try fields.real("optInNbDevUp", default: 2.0), nbDevDn: try fields.real("optInNbDevDn", default: 2.0), maType: try fields.movingAverageType("optInMAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -7567,9 +6874,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "PERCENTILE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.percentileLookback(period: try fields.integer("optInTimePeriod", default: 100), percentile: try fields.real("optInPercentile", default: 50.0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 100)
@@ -7609,9 +6913,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "PERCENTRANK": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.percentrankLookback(period: try fields.integer("optInTimePeriod", default: 100))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 100)
@@ -7650,9 +6951,6 @@ let streamRegistration: [String: StreamBinding] = [
     "PLUS_DI": StreamBinding(
         unstableFunction: .plusDi,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.plus_diLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -7695,9 +6993,6 @@ let streamRegistration: [String: StreamBinding] = [
     "PLUS_DM": StreamBinding(
         unstableFunction: .plusDm,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.plus_dmLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -7737,9 +7032,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "PPO": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.ppoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), maType: try fields.movingAverageType("optInMAType", default: 1))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
@@ -7781,9 +7073,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "PSO": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.psoLookback(fastKPeriod: try fields.integer("optInFastK_Period", default: 8), emaPeriod: try fields.integer("optInEMAPeriod", default: 5))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -7827,9 +7116,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "PVI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.pviLookback()
-        },
         open: { context, fields, inputs, operation in
             let inClose = try inputs[0].realValues()
             let inVolume = try inputs[1].realValues()
@@ -7867,9 +7153,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "PVO": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.pvoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), maType: try fields.movingAverageType("optInMAType", default: 1))
-        },
         open: { context, fields, inputs, operation in
             let inVolume = try inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
@@ -7911,9 +7194,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "PVT": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.pvtLookback()
-        },
         open: { context, fields, inputs, operation in
             let inClose = try inputs[0].realValues()
             let inVolume = try inputs[1].realValues()
@@ -7951,9 +7231,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "QSTICK": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.qstickLookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inClose = try inputs[1].realValues()
@@ -7994,9 +7271,6 @@ let streamRegistration: [String: StreamBinding] = [
     "RMA": StreamBinding(
         unstableFunction: .rma,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rmaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -8034,9 +7308,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ROC": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rocLookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
@@ -8074,9 +7345,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ROCP": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rocpLookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
@@ -8114,9 +7382,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ROCR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rocrLookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
@@ -8154,9 +7419,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ROCR100": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rocr100Lookback(period: try fields.integer("optInTimePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
@@ -8194,9 +7456,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ROGERSSATCHELL": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.rogerssatchellLookback(period: try fields.integer("optInTimePeriod", default: 10), annualization: try fields.real("optInAnnualization", default: 252.0))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -8243,9 +7502,6 @@ let streamRegistration: [String: StreamBinding] = [
     "RSI": StreamBinding(
         unstableFunction: .rsi,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rsiLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -8284,9 +7540,6 @@ let streamRegistration: [String: StreamBinding] = [
     "RVI": StreamBinding(
         unstableFunction: .rvi,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rviLookback(period: try fields.integer("optInTimePeriod", default: 14), stdDevPeriod: try fields.integer("optInStdDevPeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -8326,9 +7579,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "RVIR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rvirLookback(period: try fields.integer("optInTimePeriod", default: 14), stdDevPeriod: try fields.integer("optInStdDevPeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -8370,9 +7620,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "RVOL": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.rvolLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inVolume = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -8410,9 +7657,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.sarLookback(acceleration: try fields.real("optInAcceleration", default: 0.02), maximum: try fields.real("optInMaximum", default: 0.2))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -8454,9 +7698,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SAREXT": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.sarextLookback(startValue: try fields.real("optInStartValue", default: 0.0), offsetOnReverse: try fields.real("optInOffsetOnReverse", default: 0.0), accelerationInitLong: try fields.real("optInAccelerationInitLong", default: 0.02), accelerationLong: try fields.real("optInAccelerationLong", default: 0.02), accelerationMaxLong: try fields.real("optInAccelerationMaxLong", default: 0.2), accelerationInitShort: try fields.real("optInAccelerationInitShort", default: 0.02), accelerationShort: try fields.real("optInAccelerationShort", default: 0.02), accelerationMaxShort: try fields.real("optInAccelerationMaxShort", default: 0.2))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -8510,9 +7751,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.siLookback(limitMove: try fields.real("optInLimitMove", default: 3.0))
-        },
         open: { context, fields, inputs, operation in
             let inOpen = try inputs[0].realValues()
             let inHigh = try inputs[1].realValues()
@@ -8556,9 +7794,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SIN": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.sinLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -8594,9 +7829,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SINH": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.sinhLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -8631,10 +7863,8 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SMA": StreamBinding(
+        checksBatchFixtures: true,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.smaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -8672,9 +7902,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SMI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.smiLookback(period: try fields.integer("optInTimePeriod", default: 13), fastPeriod: try fields.integer("optInFastPeriod", default: 2), slowPeriod: try fields.integer("optInSlowPeriod", default: 25), signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -8722,9 +7949,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SQRT": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.sqrtLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -8760,9 +7984,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SQZMOM": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.sqzmomLookback(bbPeriod: try fields.integer("optInBBPeriod", default: 20), nbDev: try fields.real("optInNbDev", default: 2.0), kcPeriod: try fields.integer("optInKCPeriod", default: 20), factorWide: try fields.real("optInFactorWide", default: 2.0), factorNormal: try fields.real("optInFactorNormal", default: 1.5), factorNarrow: try fields.real("optInFactorNarrow", default: 1.0))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -8815,9 +8036,6 @@ let streamRegistration: [String: StreamBinding] = [
     "STC": StreamBinding(
         unstableFunction: .stc,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.stcLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 23), slowPeriod: try fields.integer("optInSlowPeriod", default: 50), cyclePeriod: try fields.integer("optInCyclePeriod", default: 10))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 23)
@@ -8859,9 +8077,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "STDDEV": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.stddevLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
@@ -8901,9 +8116,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "STOCH": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.stochLookback(fastKPeriod: try fields.integer("optInFastK_Period", default: 5), slowKPeriod: try fields.integer("optInSlowK_Period", default: 3), slowKMAType: try fields.movingAverageType("optInSlowK_MAType", default: 0), slowDPeriod: try fields.integer("optInSlowD_Period", default: 3), slowDMAType: try fields.movingAverageType("optInSlowD_MAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -8953,9 +8165,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "STOCHF": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.stochfLookback(fastKPeriod: try fields.integer("optInFastK_Period", default: 5), fastDPeriod: try fields.integer("optInFastD_Period", default: 3), fastDMAType: try fields.movingAverageType("optInFastD_MAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -9001,9 +8210,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "STOCHRSI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.stochrsiLookback(period: try fields.integer("optInTimePeriod", default: 14), fastKPeriod: try fields.integer("optInFastK_Period", default: 5), fastDPeriod: try fields.integer("optInFastD_Period", default: 3), fastDMAType: try fields.movingAverageType("optInFastD_MAType", default: 0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -9047,9 +8253,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SUB": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.subLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal0 = try inputs[0].realValues()
             let inReal1 = try inputs[1].realValues()
@@ -9087,9 +8290,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "SUM": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.sumLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -9128,9 +8328,6 @@ let streamRegistration: [String: StreamBinding] = [
     "SUPERTREND": StreamBinding(
         unstableFunction: .atr,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.supertrendLookback(period: try fields.integer("optInTimePeriod", default: 10), multiplier: try fields.real("optInMultiplier", default: 3.0))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -9175,9 +8372,6 @@ let streamRegistration: [String: StreamBinding] = [
     "SWAK_2PHP": StreamBinding(
         unstableFunction: .swak2php,
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.swak_2phpLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -9216,9 +8410,6 @@ let streamRegistration: [String: StreamBinding] = [
     "SWAK_BP": StreamBinding(
         unstableFunction: .swakBp,
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.swak_bpLookback(period: try fields.integer("optInTimePeriod", default: 20), delta: try fields.real("optInDelta", default: 0.1))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -9259,9 +8450,6 @@ let streamRegistration: [String: StreamBinding] = [
     "SWAK_BUTTER": StreamBinding(
         unstableFunction: .swakButter,
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.swak_butterLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -9300,9 +8488,6 @@ let streamRegistration: [String: StreamBinding] = [
     "SWAK_GAUSS": StreamBinding(
         unstableFunction: .swakGauss,
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.swak_gaussLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -9341,9 +8526,6 @@ let streamRegistration: [String: StreamBinding] = [
     "SWAK_HP": StreamBinding(
         unstableFunction: .swakHp,
         comparison: .transcendental,
-        lookback: { context, fields in
-            try context.swak_hpLookback(period: try fields.integer("optInTimePeriod", default: 20))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -9382,9 +8564,6 @@ let streamRegistration: [String: StreamBinding] = [
     "T3": StreamBinding(
         unstableFunction: .t3,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.t3Lookback(period: try fields.integer("optInTimePeriod", default: 5), vFactor: try fields.real("optInVFactor", default: 0.7))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
@@ -9424,9 +8603,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "TAN": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.tanLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -9462,9 +8638,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "TANH": StreamBinding(
         comparison: .transcendental,
-        lookback: { context, fields in
-            context.tanhLookback()
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             switch operation {
@@ -9501,9 +8674,6 @@ let streamRegistration: [String: StreamBinding] = [
     "TEMA": StreamBinding(
         unstableFunction: .ema,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.temaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -9541,9 +8711,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "TRANGE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.trangeLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -9583,9 +8750,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "TRIMA": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.trimaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -9623,9 +8787,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "TRIX": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.trixLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -9663,9 +8824,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "TSF": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.tsfLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -9703,9 +8861,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "TSI": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.tsiLookback(firstPeriod: try fields.integer("optInFirstPeriod", default: 25), secondPeriod: try fields.integer("optInSecondPeriod", default: 13))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInFirstPeriod = try fields.integer("optInFirstPeriod", default: 25)
@@ -9745,9 +8900,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "TYPPRICE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.typpriceLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -9787,9 +8939,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ULTOSC": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.ultoscLookback(timePeriod1: try fields.integer("optInTimePeriod1", default: 7), timePeriod2: try fields.integer("optInTimePeriod2", default: 14), timePeriod3: try fields.integer("optInTimePeriod3", default: 28))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -9835,9 +8984,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "VAR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.varLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
@@ -9877,9 +9023,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "VHF": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.vhfLookback(period: try fields.integer("optInTimePeriod", default: 28))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 28)
@@ -9918,9 +9061,6 @@ let streamRegistration: [String: StreamBinding] = [
     "VIDYA": StreamBinding(
         unstableFunction: .vidya,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.vidyaLookback(period: try fields.integer("optInTimePeriod", default: 12), cmoPeriod: try fields.integer("optInCMOPeriod", default: 9))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 12)
@@ -9960,9 +9100,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "VORTEX": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.vortexLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -10004,9 +9141,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "VWAP": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.vwapLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -10048,9 +9182,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "VWMA": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.vwmaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let inVolume = try inputs[1].realValues()
@@ -10090,9 +9221,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "WAD": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.wadLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -10132,9 +9260,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "WAVETREND": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.wavetrendLookback(channelPeriod: try fields.integer("optInChannelPeriod", default: 10), averagePeriod: try fields.integer("optInAveragePeriod", default: 21), signalPeriod: try fields.integer("optInSignalPeriod", default: 4))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -10180,9 +9305,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "WCLPRICE": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            context.wclpriceLookback()
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -10222,9 +9344,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "WILLR": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.willrLookback(period: try fields.integer("optInTimePeriod", default: 14))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -10266,9 +9385,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "WMA": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.wmaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
@@ -10306,9 +9422,6 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "ZIGZAG": StreamBinding(
         comparison: .exact,
-        lookback: { context, fields in
-            try context.zigzagLookback(sensitivity: try fields.real("optInSensitivity", default: 5.0), minTrendLength: try fields.integer("optInMinTrendLength", default: 1))
-        },
         open: { context, fields, inputs, operation in
             let inHigh = try inputs[0].realValues()
             let inLow = try inputs[1].realValues()
@@ -10351,9 +9464,6 @@ let streamRegistration: [String: StreamBinding] = [
     "ZLEMA": StreamBinding(
         unstableFunction: .ema,
         comparison: .exact,
-        lookback: { context, fields in
-            try context.zlemaLookback(period: try fields.integer("optInTimePeriod", default: 30))
-        },
         open: { context, fields, inputs, operation in
             let inReal = try inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)

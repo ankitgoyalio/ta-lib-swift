@@ -1,3 +1,5 @@
+// The pinned correl.c Batch and Stream use shifted bivariate moments.
+// The shared state keeps the same window order when it rebuilds the sums.
 struct CORRELKernel: Sendable {
     private var statistic: RollingStatistic<Correlation>
 

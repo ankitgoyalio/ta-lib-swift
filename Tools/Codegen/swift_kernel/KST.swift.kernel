@@ -1,3 +1,5 @@
+// The pinned kst.c Batch and Stream align the four ROC/SMA legs before
+// opening the signal SMA at the first combined value.
 struct KSTKernel: Sendable {
     private var pipeline: KnowSureThing
 

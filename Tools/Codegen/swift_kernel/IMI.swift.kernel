@@ -1,3 +1,5 @@
+// The pinned imi.c Batch and Stream rescan the signed candle bodies in
+// window order. A window with zero gains and losses returns 50.
 struct IMIKernel: Sendable {
     private var window: RollingWindow<Double>
 

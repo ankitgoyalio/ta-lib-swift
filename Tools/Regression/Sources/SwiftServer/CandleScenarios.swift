@@ -48,8 +48,14 @@ func verifyCandleScenario(_ request: Request) throws -> [String: Any] {
     let metadata = try require(context.metadata(for: identifier))
     let count = try require(request.params.gen_n)
     let lines = try require(request.params.candleScenario).map { $0[...] }
-    let leg = try ReplayLeg(lines: lines, count: count, metadata: metadata)
-    guard leg.offset == (try binding.lookback(context, request.fields)) else {
+    let parameters = try request.fields.parameters(metadata)
+    let lookback = try context.lookback(identifier, parameters: parameters)
+    let replay = try verifyBatchFixtures(
+        lines, count: count, context: context, metadata: metadata,
+        parameters: parameters, binding: binding, fields: request.fields, lookback: lookback
+    )
+    let leg = try ReplayLeg(lines: replay, count: count, metadata: metadata)
+    guard leg.offset == lookback else {
         throw ServerError.catalogMismatch("\(identifier) candle scenario Lookback")
     }
     var checks = try binding.replay(context, request.fields, leg, binding.comparison)

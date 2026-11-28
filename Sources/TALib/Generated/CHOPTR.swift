@@ -119,7 +119,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(14) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.choptrDisplayShift(period: optInTimePeriod)
+            }
+            return try context.choptrLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -140,6 +149,8 @@ extension FunctionDefinition {
 
 import Darwin
 
+// The pinned choptr.c Batch and Stream include the previous close in
+// both the true-range sum and the extrema of the window.
 struct CHOPTRKernel: Sendable {
     private let denominator: Double
     private var window: RollingWindow<(high: Double, low: Double, close: Double)>

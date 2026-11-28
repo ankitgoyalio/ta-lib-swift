@@ -128,7 +128,37 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .real(optInStartValue) = parameters["optInStartValue"] ?? .real(0.0) else {
+                throw CalculationError.invalidParameter(name: "optInStartValue")
+            }
+            guard case let .real(optInOffsetOnReverse) = parameters["optInOffsetOnReverse"] ?? .real(0.0) else {
+                throw CalculationError.invalidParameter(name: "optInOffsetOnReverse")
+            }
+            guard case let .real(optInAccelerationInitLong) = parameters["optInAccelerationInitLong"] ?? .real(0.02) else {
+                throw CalculationError.invalidParameter(name: "optInAccelerationInitLong")
+            }
+            guard case let .real(optInAccelerationLong) = parameters["optInAccelerationLong"] ?? .real(0.02) else {
+                throw CalculationError.invalidParameter(name: "optInAccelerationLong")
+            }
+            guard case let .real(optInAccelerationMaxLong) = parameters["optInAccelerationMaxLong"] ?? .real(0.2) else {
+                throw CalculationError.invalidParameter(name: "optInAccelerationMaxLong")
+            }
+            guard case let .real(optInAccelerationInitShort) = parameters["optInAccelerationInitShort"] ?? .real(0.02) else {
+                throw CalculationError.invalidParameter(name: "optInAccelerationInitShort")
+            }
+            guard case let .real(optInAccelerationShort) = parameters["optInAccelerationShort"] ?? .real(0.02) else {
+                throw CalculationError.invalidParameter(name: "optInAccelerationShort")
+            }
+            guard case let .real(optInAccelerationMaxShort) = parameters["optInAccelerationMaxShort"] ?? .real(0.2) else {
+                throw CalculationError.invalidParameter(name: "optInAccelerationMaxShort")
+            }
+            if outputIndex != nil {
+                return try context.sarextDisplayShift(startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort)
+            }
+            return try context.sarextLookback(startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")

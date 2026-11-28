@@ -5,7 +5,7 @@ struct PPOKernel: Sendable {
     init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType) {
         oscillator = PercentageMAOscillator(
             context: context, optInFastPeriod: optInFastPeriod, optInSlowPeriod: optInSlowPeriod,
-            optInMAType: optInMAType.resolvingDefault(as: .ema)
+            optInMAType: optInMAType
         )
     }
 
@@ -13,7 +13,7 @@ struct PPOKernel: Sendable {
                       optInSlowPeriod: Int, optInMAType: MovingAverageType, range: ClosedRange<Int>) -> [Double] {
         PercentageMAOscillator.batch(
             context: context, inReal: inReal, optInFastPeriod: optInFastPeriod,
-            optInSlowPeriod: optInSlowPeriod, optInMAType: optInMAType.resolvingDefault(as: .ema), range: range
+            optInSlowPeriod: optInSlowPeriod, optInMAType: optInMAType, range: range
         )
     }
 

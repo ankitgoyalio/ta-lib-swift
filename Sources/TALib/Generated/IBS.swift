@@ -115,7 +115,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.ibsDisplayShift()
+            }
+            return context.ibsLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -131,6 +137,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned ibs.c pointwise body returns the neutral 0.5 value for a
+// nonpositive high–low range.
 struct IBSKernel: Sendable {
 
 

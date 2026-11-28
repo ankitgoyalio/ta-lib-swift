@@ -17,10 +17,16 @@ public struct KDJBatchValues: Equatable, Sendable {
 
 extension CalculationContext {
     public func kdjLookback(fastKPeriod optInFastK_Period: Int = 9, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .rma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .rma) throws -> Int {
+        let optInSlowK_MAType = optInSlowK_MAType.resolvingDefault(as: .rma)
+        let optInSlowD_MAType = optInSlowD_MAType.resolvingDefault(as: .rma)
+        return try validatedKDJLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
+    }
+
+    private func validatedKDJLookback(_ optInFastK_Period: Int, _ optInSlowK_Period: Int, _ optInSlowK_MAType: MovingAverageType, _ optInSlowD_Period: Int, _ optInSlowD_MAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInFastK_Period, named: "optInFastK_Period", in: 1...100000)
         _ = try Validation.integer(optInSlowK_Period, named: "optInSlowK_Period", in: 1...100000)
         _ = try Validation.integer(optInSlowD_Period, named: "optInSlowD_Period", in: 1...100000)
-        return resolvedKDJLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType.resolvingDefault(as: .rma), optInSlowD_Period, optInSlowD_MAType.resolvingDefault(as: .rma))
+        return resolvedKDJLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
     }
 
     func resolvedKDJLookback(_ optInFastK_Period: Int, _ optInSlowK_Period: Int, _ optInSlowK_MAType: MovingAverageType, _ optInSlowD_Period: Int, _ optInSlowD_MAType: MovingAverageType) -> Int {
@@ -35,7 +41,9 @@ extension CalculationContext {
     public func kdj(
         high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 9, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .rma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .rma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<KDJBatchValues> {
-        let lookback = try kdjLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+        let optInSlowK_MAType = optInSlowK_MAType.resolvingDefault(as: .rma)
+        let optInSlowD_MAType = optInSlowD_MAType.resolvingDefault(as: .rma)
+        let lookback = try validatedKDJLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
         let range = try Validation.batchRange(range, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -63,7 +71,9 @@ extension CalculationContext {
     private func seedKDJ(
         high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 9, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .rma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .rma, emit: (KDJValue) -> Void
     ) throws -> KDJStream {
-        let lookback = try kdjLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+        let optInSlowK_MAType = optInSlowK_MAType.resolvingDefault(as: .rma)
+        let optInSlowD_MAType = optInSlowD_MAType.resolvingDefault(as: .rma)
+        let lookback = try validatedKDJLookback(optInFastK_Period, optInSlowK_Period, optInSlowK_MAType, optInSlowD_Period, optInSlowD_MAType)
         _ = try Validation.batchRange(nil, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -139,7 +149,34 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outJ", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFastK_Period) = parameters["optInFastK_Period"] ?? .integer(9) else {
+                throw CalculationError.invalidParameter(name: "optInFastK_Period")
+            }
+            guard case let .integer(optInSlowK_Period) = parameters["optInSlowK_Period"] ?? .integer(3) else {
+                throw CalculationError.invalidParameter(name: "optInSlowK_Period")
+            }
+            guard case let .integer(optInSlowK_MATypeRaw) = parameters["optInSlowK_MAType"] ?? .integer(13) else {
+                throw CalculationError.invalidParameter(name: "optInSlowK_MAType")
+            }
+            guard let optInSlowK_MAType = MovingAverageType(rawValue: optInSlowK_MATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInSlowK_MAType")
+            }
+            guard case let .integer(optInSlowD_Period) = parameters["optInSlowD_Period"] ?? .integer(3) else {
+                throw CalculationError.invalidParameter(name: "optInSlowD_Period")
+            }
+            guard case let .integer(optInSlowD_MATypeRaw) = parameters["optInSlowD_MAType"] ?? .integer(13) else {
+                throw CalculationError.invalidParameter(name: "optInSlowD_MAType")
+            }
+            guard let optInSlowD_MAType = MovingAverageType(rawValue: optInSlowD_MATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInSlowD_MAType")
+            }
+            if outputIndex != nil {
+                return try context.kdjDisplayShift(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+            }
+            return try context.kdjLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -176,13 +213,16 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned kdj.c Batch composes STOCH, and the Stream plan forwards its
+// aligned K and D. Keep J as two multiplications and a subtraction to match
+// the unfused pinned result.
 struct KDJKernel: Sendable {
     private var stochastic: STOCHKernel
 
     init(context: CalculationContext, optInFastK_Period: Int, optInSlowK_Period: Int, optInSlowK_MAType: MovingAverageType, optInSlowD_Period: Int, optInSlowD_MAType: MovingAverageType) {
         stochastic = STOCHKernel(context: context, optInFastK_Period: optInFastK_Period, optInSlowK_Period: optInSlowK_Period,
-                                  optInSlowK_MAType: optInSlowK_MAType.resolvingDefault(as: .rma), optInSlowD_Period: optInSlowD_Period,
-                                  optInSlowD_MAType: optInSlowD_MAType.resolvingDefault(as: .rma))
+                                  optInSlowK_MAType: optInSlowK_MAType, optInSlowD_Period: optInSlowD_Period,
+                                  optInSlowD_MAType: optInSlowD_MAType)
     }
 
     static func batch(
@@ -191,8 +231,8 @@ struct KDJKernel: Sendable {
     ) -> KDJBatchValues {
         let values = STOCHKernel.batch(context: context, inHigh: inHigh, inLow: inLow, inClose: inClose,
                                        optInFastK_Period: optInFastK_Period, optInSlowK_Period: optInSlowK_Period,
-                                       optInSlowK_MAType: optInSlowK_MAType.resolvingDefault(as: .rma), optInSlowD_Period: optInSlowD_Period,
-                                       optInSlowD_MAType: optInSlowD_MAType.resolvingDefault(as: .rma), range: range)
+                                       optInSlowK_MAType: optInSlowK_MAType, optInSlowD_Period: optInSlowD_Period,
+                                       optInSlowD_MAType: optInSlowD_MAType, range: range)
         return KDJBatchValues(k: values.slowK, d: values.slowD,
                               j: zip(values.slowK, values.slowD).map { 3 * $0 - 2 * $1 })
     }

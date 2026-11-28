@@ -48,14 +48,14 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
         let row = &rows[name];
         names.push_str(&format!("{issue} {name}\n"));
         catalog.push_str(&format!("        .{},\n", crate::swift_api::identifier(&name.to_lowercase())));
-        harness.register(definition, row, prototype(name));
+        harness.register(definition, row);
         if slice.is_some_and(|slice| slice != issue) {
             continue;
         }
         let resolved = definition.resolved_for(Lang::C);
         let plan = streaming::validate_streamable(&resolved, &registry)
             .unwrap_or_else(|error| panic!("{name}: {error}"));
-        let source = match name.as_str() {
+        let mut source = match name.as_str() {
             "SMA" => crate::generate_sma(input, revision),
             "EMA" => crate::ema::generate(input, revision),
             "MACD" => crate::macd::generate(input, revision),
@@ -63,6 +63,13 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
             _ => emit(&resolved, row, &plan, &helpers, root, revision, &by_name, &enums["MAType"])
                 .unwrap_or_else(|error| panic!("{name} [{}]: {error}", plan_name(&plan))),
         };
+        if prototype(name) {
+            source.push('\n');
+            let definition = crate::swift_api::definition(&resolved, row)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+            source.push_str(definition.trim_end());
+            source.push('\n');
+        }
         fs::write(output.join(format!("{name}.swift")), source).unwrap();
     }
     catalog.push_str("    ]\n}\n");

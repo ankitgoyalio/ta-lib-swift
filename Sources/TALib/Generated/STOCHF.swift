@@ -15,9 +15,14 @@ public struct STOCHFBatchValues: Equatable, Sendable {
 
 extension CalculationContext {
     public func stochfLookback(fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
+        let optInFastD_MAType = optInFastD_MAType.resolvingDefault(as: .sma)
+        return try validatedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType)
+    }
+
+    private func validatedSTOCHFLookback(_ optInFastK_Period: Int, _ optInFastD_Period: Int, _ optInFastD_MAType: MovingAverageType) throws -> Int {
         _ = try Validation.integer(optInFastK_Period, named: "optInFastK_Period", in: 1...100000)
         _ = try Validation.integer(optInFastD_Period, named: "optInFastD_Period", in: 1...100000)
-        return resolvedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType.resolvingDefault(as: .sma))
+        return resolvedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType)
     }
 
     func resolvedSTOCHFLookback(_ optInFastK_Period: Int, _ optInFastD_Period: Int, _ optInFastD_MAType: MovingAverageType) -> Int {
@@ -35,7 +40,8 @@ extension CalculationContext {
     public func stochf(
         high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<STOCHFBatchValues> {
-        let lookback = try stochfLookback(fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+        let optInFastD_MAType = optInFastD_MAType.resolvingDefault(as: .sma)
+        let lookback = try validatedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType)
         let range = try Validation.batchRange(range, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -63,7 +69,8 @@ extension CalculationContext {
     private func seedSTOCHF(
         high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma, emit: (STOCHFValue) -> Void
     ) throws -> STOCHFStream {
-        let lookback = try stochfLookback(fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+        let optInFastD_MAType = optInFastD_MAType.resolvingDefault(as: .sma)
+        let lookback = try validatedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType)
         _ = try Validation.batchRange(nil, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -136,7 +143,25 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outFastD", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInFastK_Period) = parameters["optInFastK_Period"] ?? .integer(5) else {
+                throw CalculationError.invalidParameter(name: "optInFastK_Period")
+            }
+            guard case let .integer(optInFastD_Period) = parameters["optInFastD_Period"] ?? .integer(3) else {
+                throw CalculationError.invalidParameter(name: "optInFastD_Period")
+            }
+            guard case let .integer(optInFastD_MATypeRaw) = parameters["optInFastD_MAType"] ?? .integer(0) else {
+                throw CalculationError.invalidParameter(name: "optInFastD_MAType")
+            }
+            guard let optInFastD_MAType = MovingAverageType(rawValue: optInFastD_MATypeRaw) else {
+                throw CalculationError.invalidParameter(name: "optInFastD_MAType")
+            }
+            if outputIndex != nil {
+                return try context.stochfDisplayShift(fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+            }
+            return try context.stochfLookback(fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inHigh) = inputs["inHigh"] else {
             throw CalculationError.invalidInput(name: "inHigh")
@@ -171,7 +196,7 @@ struct STOCHFKernel: Sendable {
 
     init(context: CalculationContext, optInFastK_Period: Int, optInFastD_Period: Int, optInFastD_MAType: MovingAverageType) {
         pipeline = StochasticPipeline(context: context, fastPeriod: optInFastK_Period,
-                                      dPeriod: optInFastD_Period, dType: optInFastD_MAType.resolvingDefault(as: .sma))
+                                      dPeriod: optInFastD_Period, dType: optInFastD_MAType)
     }
 
     static func batch(
@@ -179,7 +204,7 @@ struct STOCHFKernel: Sendable {
         optInFastK_Period: Int, optInFastD_Period: Int, optInFastD_MAType: MovingAverageType, range: ClosedRange<Int>
     ) -> STOCHFBatchValues {
         var kernel = Self(context: context, optInFastK_Period: optInFastK_Period, optInFastD_Period: optInFastD_Period, optInFastD_MAType: optInFastD_MAType)
-        let seed = range.lowerBound - context.resolvedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType.resolvingDefault(as: .sma))
+        let seed = range.lowerBound - context.resolvedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType)
         var k: [Double] = []
         var d: [Double] = []
         k.reserveCapacity(range.count)

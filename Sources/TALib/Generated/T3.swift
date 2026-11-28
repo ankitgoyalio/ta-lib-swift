@@ -111,7 +111,19 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(5) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            guard case let .real(optInVFactor) = parameters["optInVFactor"] ?? .real(0.7) else {
+                throw CalculationError.invalidParameter(name: "optInVFactor")
+            }
+            if outputIndex != nil {
+                return try context.t3DisplayShift(period: optInTimePeriod, vFactor: optInVFactor)
+            }
+            return try context.t3Lookback(period: optInTimePeriod, vFactor: optInVFactor)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")

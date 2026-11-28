@@ -4,23 +4,21 @@ struct APOKernel: Sendable {
     private var slow: MAKernel
 
     init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType) {
-        let type = optInMAType.resolvingDefault(as: .ema)
-        fast = MAKernel(context: context, optInTimePeriod: min(optInFastPeriod, optInSlowPeriod), optInMAType: type)
-        slow = MAKernel(context: context, optInTimePeriod: max(optInFastPeriod, optInSlowPeriod), optInMAType: type)
+        fast = MAKernel(context: context, optInTimePeriod: min(optInFastPeriod, optInSlowPeriod), optInMAType: optInMAType)
+        slow = MAKernel(context: context, optInTimePeriod: max(optInFastPeriod, optInSlowPeriod), optInMAType: optInMAType)
     }
 
     static func batch(
         context: CalculationContext, inReal: [Double], optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType,
         requestedStart: Int, range: ClosedRange<Int>
     ) -> [Double] {
-        let type = optInMAType.resolvingDefault(as: .ema)
         let fastPeriod = min(optInFastPeriod, optInSlowPeriod)
         let slowPeriod = max(optInFastPeriod, optInSlowPeriod)
-        let fastStart = max(requestedStart, context.resolvedMALookback(fastPeriod, type))
+        let fastStart = max(requestedStart, context.resolvedMALookback(fastPeriod, optInMAType))
         let fast = MAKernel.batch(context: context, inReal: inReal, optInTimePeriod: fastPeriod,
-                                  optInMAType: type, range: fastStart...range.upperBound)
+                                  optInMAType: optInMAType, range: fastStart...range.upperBound)
         let slow = MAKernel.batch(context: context, inReal: inReal, optInTimePeriod: slowPeriod,
-                                  optInMAType: type, range: range)
+                                  optInMAType: optInMAType, range: range)
         let offset = range.lowerBound - fastStart
         return slow.indices.map { fast[$0 + offset] - slow[$0] }
     }

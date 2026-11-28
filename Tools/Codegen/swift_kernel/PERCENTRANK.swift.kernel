@@ -1,3 +1,6 @@
+// The pinned percentrank.c Batch and Stream window counts only strictly
+// smaller preceding observations. The current observation enters the ring
+// after counting, so equal observations never raise the rank.
 struct PERCENTRANKKernel: Sendable {
     private var window: RollingWindow<Double>
 

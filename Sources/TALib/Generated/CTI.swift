@@ -109,7 +109,16 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, parameters, outputIndex in
+            guard case let .integer(optInTimePeriod) = parameters["optInTimePeriod"] ?? .integer(20) else {
+                throw CalculationError.invalidParameter(name: "optInTimePeriod")
+            }
+            if outputIndex != nil {
+                return try context.ctiDisplayShift(period: optInTimePeriod)
+            }
+            return try context.ctiLookback(period: optInTimePeriod)
+        }
     ) { context, inputs, parameters, range in
         guard case let .real(inReal) = inputs["inReal"] else {
             throw CalculationError.invalidInput(name: "inReal")
@@ -124,6 +133,8 @@ extension FunctionDefinition {
 
 import Darwin
 
+// The pinned cti.c Batch and Stream correlate with the window's ordered
+// bar positions. The rolling moments retain that ordering across reseeds.
 struct CTIKernel: Sendable {
     private let period: Int
     private var prices: RollingWindow<Double>

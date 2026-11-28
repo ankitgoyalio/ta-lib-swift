@@ -89,6 +89,28 @@ import Testing
     #expect(ranged.values.pivotIdx == Array(17...63))
 }
 
+@Test func zigZagPreservesPinnedSignedZeroExtremaAndLatestPivotIndex() throws {
+    let context = CalculationContext()
+    let fixtures: [(high: [Double], low: [Double], pivots: [Double], trend: Int)] = [
+        ([0, 0, 0], [0, -0.0, 0], [-0.0], -1),
+        ([0, 0, -0.0, 0, -0.0, 0], [0, 1, 1, 1, 1, 1], [-0.0, 0, 0, 0], 1),
+    ]
+    for fixture in fixtures {
+        let batch = try context.zigzag(
+            high: fixture.high, low: fixture.low, sensitivity: 5, minTrendLength: 2
+        )
+        let fill = try context.openZIGZAGAndFill(
+            high: fixture.high, low: fixture.low, sensitivity: 5, minTrendLength: 2
+        )
+        for result in [batch, fill.result] {
+            #expect(result.outputOffset == 2)
+            #expect(result.values.zigZag.map(\.bitPattern) == fixture.pivots.map(\.bitPattern))
+            #expect(result.values.pivotIdx == Array(2..<fixture.high.count))
+            #expect(result.values.trend == Array(repeating: fixture.trend, count: fixture.pivots.count))
+        }
+    }
+}
+
 @Test func parabolicSARMatchesPinnedWilderFixture() throws {
     let high: [Double] = [
         51.12, 52.35, 52.1, 51.8, 52.1, 52.5, 52.8, 52.5, 53.5, 53.5, 53.8, 54.2,

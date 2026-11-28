@@ -49,9 +49,8 @@ static void write_settings(void)
 static int write_stream(const char *name, const TA_FuncHandle *function, int extra)
 {
     const ReplayRegistration *entry = find_stream(name);
-    /* CDLDOJI uses its existing prototype-specific replay adapter. */
     if (entry == NULL)
-        return strcmp(name, "CDLDOJI") == 0;
+        return 0;
 
     char option[32];
     char *options[] = { option };

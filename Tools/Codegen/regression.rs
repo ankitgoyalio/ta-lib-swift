@@ -17,7 +17,7 @@ impl Registration {
         Self { swift_entries: String::new(), c_functions: String::new(), c_entries: String::new() }
     }
 
-    pub fn register(&mut self, function: &FuncDef, row: &FuncRow, prototype: bool) {
+    pub fn register(&mut self, function: &FuncDef, row: &FuncRow) {
         let signature = Signature::new(row).unwrap_or_else(|error| panic!("{}: {error}", row.name));
         let unstable = match row.name.as_str() {
             "ADXR" => Some("TA_FUNC_UNST_ADX"),
@@ -27,7 +27,7 @@ impl Registration {
             _ => row.unst.as_ref().map(|unst| unst.c_name.as_str()),
         };
         self.swift(function, &signature, unstable);
-        if !prototype { self.c(function, &signature); }
+        self.c(function, &signature);
     }
 
     pub fn write(self, output: &Path) {
@@ -43,7 +43,6 @@ impl Registration {
 
     fn swift(&mut self, function: &FuncDef, sig: &Signature, unstable: Option<&str>) {
         let name = &function.name;
-        let method = name.to_lowercase();
         let lane = if function.flags.iter().any(|flag| flag == "uses_transcendental") { "transcendental" } else { "exact" };
         let unstable = match unstable {
             Some("TA_FUNC_UNST_ALL") if name == "KC" =>
@@ -64,32 +63,24 @@ impl Registration {
             (input.name != wire).then(|| format!("{:?}: {wire:?}", input.name))
         }));
         let aliases = if aliases.is_empty() { String::new() } else { format!("        inputAliases: [{aliases}],\n") };
-        let mut source = format!("    {name:?}: StreamBinding(\n{unstable}{aliases}        comparison: .{lane},\n        lookback: {{ context, fields in\n");
+        let fixtures = if crate::catalog::prototype(name) { "        checksBatchFixtures: true,\n" } else { "" };
+        let mut source = format!("    {name:?}: StreamBinding(\n{unstable}{aliases}{fixtures}        comparison: .{lane},\n");
         let read_option = |opt: &crate::swift_api::OptionParameter| {
             let accessor = if opt.default_case.is_some() { "movingAverageType" } else { opt.kind };
             format!("try fields.{accessor}({:?}, default: {})", opt.name, opt.default)
         };
-        let options = joined(sig.options.iter().map(|opt| format!("{}: {}", opt.label, read_option(opt))));
-        let check = if sig.options.is_empty() { "" } else { "try " };
-        writeln!(source, "            {check}context.{method}Lookback({options})\n        }},").unwrap();
-        if name.starts_with("CDL") {
-            writeln!(source, "        candleDisplayShift: {{ context, fields in\n            {check}context.{method}DisplayShift({options})\n        }},").unwrap();
-        }
         let options = sig.options.iter().map(|option| argument(&option.label, &option.name));
         let history_args = |series: Vec<String>| joined(sig.inputs.iter().zip(series).map(|(input, value)| {
             let label = if input.label == "_" && (sig.inputs.len() == 1 || name == "MAVP") { "history" } else { &input.label };
             argument(label, &value)
         }).chain(options.clone()));
-        let output_labels = |index: usize, label: &str| {
-            if name == "MACD" { ["line", "signal", "histogram"][index].to_owned() } else { label.to_owned() }
-        };
-        let batch = joined(sig.outputs.iter().enumerate().map(|(index, output)| {
-            let field = if sig.outputs.len() > 1 { format!("values.{}", output_labels(index, &output.label)) } else { "values".into() };
+        let batch = joined(sig.outputs.iter().map(|output| {
+            let field = if sig.outputs.len() > 1 { format!("values.{}", output.label) } else { "values".into() };
             format!(".{}({field})", output.kind)
         }));
         let value_type = if name == "MACD" { "MACDValues<Double>".into() } else { sig.value_type(name, false) };
-        let output = joined(sig.outputs.iter().enumerate().map(|(index, output)| {
-            let value = if sig.outputs.len() > 1 { format!("value.{}", output_labels(index, &output.label)) } else { "value".into() };
+        let output = joined(sig.outputs.iter().map(|output| {
+            let value = if sig.outputs.len() > 1 { format!("value.{}", output.label) } else { "value".into() };
             format!(".{}({value})", output.kind)
         }));
         let scalar = |reject: Option<usize>| joined(sig.inputs.iter().enumerate().map(|(position, input)| {
@@ -171,8 +162,14 @@ impl Registration {
         let values = joined(sig.outputs.iter().map(|o| format!("fill{}", o.name)));
         let checks_options = name == "FRAMA" || sig.options.iter().any(|option| option.default_case.is_some());
         writeln!(c, "    int lookback = TA_{name}_Lookback({opts});").unwrap();
-        let warmup_validation = "    REQUIRE(lookback >= 0);\n    int warmup = lookback + 1 + extra;\n    if (warmup >= count) {\n        printf(\"short %d\\n\", lookback);\n        return EXIT_SUCCESS;\n    }";
-        if !checks_options { writeln!(c, "{warmup_validation}").unwrap(); }
+        let fixtures = crate::catalog::prototype(name);
+        let warmup = "    REQUIRE(lookback >= 0);\n    int warmup = lookback + 1 + extra;";
+        let check_history = |condition| format!(
+            "    if ({condition}) {{\n        printf(\"short %d\\n\", lookback);\n        return EXIT_SUCCESS;\n    }}"
+        );
+        if !checks_options && !fixtures {
+            writeln!(c, "{warmup}\n{}", check_history("warmup >= count")).unwrap();
+        }
         for o in &sig.outputs {
             let ty = if o.kind == "integer" { "int" } else { "double" };
             writeln!(c, "    {ty} fill{}[count], current{}, forming{};", o.name, o.name, o.name).unwrap();
@@ -182,13 +179,52 @@ impl Registration {
             // Discrete selectors and FRAMA's even-period requirement can
             // make otherwise in-range options invalid at all three C boundaries.
             writeln!(c, "    if (lookback < 0) {{\n        REQUIRE(TA_{name}(0, count - 1, {arrays}{option_args}, &begin, &produced, {values}) == TA_BAD_PARAM);\n        REQUIRE(TA_{name}_Open(&stream, {arrays}, count{option_args}, {}) == TA_BAD_PARAM && !stream);\n        REQUIRE(TA_{name}_OpenAndFill(&filled, {arrays}, count{option_args}, &begin, &produced, {values}) == TA_BAD_PARAM && !filled);\n        puts(\"invalid parameters\");\n        return EXIT_SUCCESS;\n    }}", result_vars("current")).unwrap();
-            writeln!(c, "{warmup_validation}").unwrap();
+        }
+        if fixtures {
+            writeln!(c, "{warmup}").unwrap();
+            // Keep the warm-up and explicit ranges used by the original prototype fixtures.
+            let cap = match name.as_str() {
+                "SMA" => "    if (extra && warmup > count - 8) warmup = count - 8;",
+                "CDLDOJI" => "    if (extra && warmup >= count) warmup = count - 1;",
+                _ => "    if (warmup > count) warmup = count;",
+            };
+            writeln!(c, "{cap}").unwrap();
+            let starts = match name.as_str() {
+                "SMA" => "{ 0 }",
+                "CDLDOJI" => "{ 0, warmup < count ? warmup : count - 1 }",
+                _ => "{ 0, lookback + 7 < count ? lookback + 7 : count - 1 }",
+            };
+            writeln!(c, "    const int starts[] = {starts};\n    printf(\"batch %zu\\n\", sizeof(starts) / sizeof(*starts));\n    for (int i = 0; i < count; ++i) {{").unwrap();
+            for input in &sig.inputs { writeln!(c, "        print_real({}[i]);", input.name).unwrap(); }
+            writeln!(c, "    }}\n    putchar('\\n');\n    for (size_t range = 0; range < sizeof(starts) / sizeof(*starts); ++range) {{\n        CHECK(TA_{name}(starts[range], count - 1, {arrays}{option_args}, &begin, &produced, {values}));\n        printf(\"%d %d %d\", starts[range], begin, produced);\n        for (int i = 0; i < produced; ++i) {{").unwrap();
+            print_values(c, sig, "fill", "[i]", 3);
+            writeln!(c, "        }}\n        putchar('\\n');\n    }}").unwrap();
+            writeln!(c, "    if (lookback > 0) {{\n        int short_count = lookback < count ? lookback : count;\n        REQUIRE(TA_{name}_Open(&stream, {arrays}, short_count{option_args}, {}) == TA_INSUFFICIENT_HISTORY && !stream);\n        REQUIRE(TA_{name}_OpenAndFill(&filled, {arrays}, short_count{option_args}, &begin, &produced, {values}) == TA_INSUFFICIENT_HISTORY && !filled);\n    }}", result_vars("current")).unwrap();
+        }
+        if fixtures {
+            let condition = if matches!(name.as_str(), "EMA" | "MACD") { "lookback >= count" }
+                else { "lookback >= count || warmup >= count || warmup <= lookback" };
+            writeln!(c, "{}", check_history(condition)).unwrap();
+        } else if checks_options {
+            writeln!(c, "{warmup}\n{}", check_history("warmup >= count")).unwrap();
         }
         writeln!(c, "    CHECK(TA_{name}_Open(&stream, {arrays}, warmup{option_args}, {}));", result_vars("current")).unwrap();
         writeln!(c, "    CHECK(TA_{name}_OpenAndFill(&filled, {arrays}, count{option_args}, &begin, &produced, {values}));").unwrap();
         writeln!(c, "    int range_begin, range_count;").unwrap();
         writeln!(c, "    CHECK(TA_{name}_OutRange(stream, &range_begin, &range_count));\n    REQUIRE(range_begin == lookback && range_count == warmup - lookback);").unwrap();
         writeln!(c, "    CHECK(TA_{name}_OutRange(filled, &range_begin, &range_count));\n    REQUIRE(range_begin == begin && range_count == produced);").unwrap();
+        if fixtures {
+            writeln!(c, "    CHECK(TA_{name}_Value(stream, {}));", result_vars("forming")).unwrap();
+            for output in &sig.outputs {
+                let output = &output.name;
+                writeln!(c, "    REQUIRE(memcmp(&current{output}, &forming{output}, sizeof(current{output})) == 0);").unwrap();
+            }
+            writeln!(c, "    CHECK(TA_{name}_Value(filled, {}));", result_vars("forming")).unwrap();
+            for output in &sig.outputs {
+                let output = &output.name;
+                writeln!(c, "    REQUIRE(memcmp(&fill{output}[produced - 1], &forming{output}, sizeof(forming{output})) == 0);").unwrap();
+            }
+        }
         writeln!(c, "    printf(\"%d %d %d %d\", lookback, begin, produced, warmup);").unwrap();
         print_values(c, sig, "current", "", 1);
         writeln!(c, "    putchar('\\n');\n    for (int i = 0; i < count; ++i) {{").unwrap();
@@ -199,6 +235,13 @@ impl Registration {
         for (verb, index, prefix) in [("Peek", "i", "current"), ("Peek", "i - 1", "forming"), ("Update", "i", "current")] {
             writeln!(c, "            CHECK(TA_{name}_{verb}(stream, {}, {}));", bars(index), result_vars(prefix)).unwrap();
             print_values(c, sig, prefix, "", 3);
+        }
+        if fixtures {
+            writeln!(c, "            CHECK(TA_{name}_OutRange(stream, &range_begin, &range_count));\n            REQUIRE(range_begin == begin && range_count == i - begin + 1);\n            CHECK(TA_{name}_Value(stream, {}));", result_vars("forming")).unwrap();
+            for output in &sig.outputs {
+                let output = &output.name;
+                writeln!(c, "            REQUIRE(memcmp(&current{output}, &forming{output}, sizeof(current{output})) == 0);").unwrap();
+            }
         }
         writeln!(c, "        }}\n        putchar('\\n');\n    }}\n    CHECK(TA_{name}_Close(stream));\n    CHECK(TA_{name}_Close(filled));\n    return EXIT_SUCCESS;\n}}").unwrap();
         writeln!(self.c_entries, "    {{ {name:?}, {}, replay_{name} }},", sig.options.len()).unwrap();

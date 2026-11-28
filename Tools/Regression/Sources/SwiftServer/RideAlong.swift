@@ -29,7 +29,7 @@ func rideAlong(
     context: CalculationContext, binding: StreamBinding, fields: WireFields,
     metadata: FunctionMetadata, inputs: [NumericSeries], options: [String: ParameterValue], end: Int
 ) throws -> [String: Int] {
-    let lookback = try binding.lookback(context, fields)
+    let lookback = try context.lookback(metadata.identifier, parameters: options)
     let count = min(end + 1, 2 * lookback + 10)
     guard count > lookback + 1, count <= 4_096 else { return [:] }
     let prefix: [NumericSeries] = inputs.map { series in

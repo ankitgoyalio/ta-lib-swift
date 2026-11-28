@@ -1,3 +1,5 @@
+// The pinned er.c Batch and Stream track the net displacement and the
+// chronological sum of absolute changes over the same window.
 struct ERKernel: Sendable {
     private let period: Int
     private var prices: RollingWindow<Double>

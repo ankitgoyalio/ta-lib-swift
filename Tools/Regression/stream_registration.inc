@@ -2019,6 +2019,88 @@ static int replay_CDLDARKCLOUDCOVER(int count, double data[6][count], int extra,
     return EXIT_SUCCESS;
 }
 
+static int replay_CDLDOJI(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLDOJI_Lookback();
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLDOJI_Stream *stream, *filled;
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (extra && warmup >= count) warmup = count - 1;
+    const int starts[] = { 0, warmup < count ? warmup : count - 1 };
+    printf("batch %zu\n", sizeof(starts) / sizeof(*starts));
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+    }
+    putchar('\n');
+    for (size_t range = 0; range < sizeof(starts) / sizeof(*starts); ++range) {
+        CHECK(TA_CDLDOJI(starts[range], count - 1, inOpen, inHigh, inLow, inClose, &begin, &produced, filloutInteger));
+        printf("%d %d %d", starts[range], begin, produced);
+        for (int i = 0; i < produced; ++i) {
+            printf(" %d", filloutInteger[i]);
+        }
+        putchar('\n');
+    }
+    if (lookback > 0) {
+        int short_count = lookback < count ? lookback : count;
+        REQUIRE(TA_CDLDOJI_Open(&stream, inOpen, inHigh, inLow, inClose, short_count, &currentoutInteger) == TA_INSUFFICIENT_HISTORY && !stream);
+        REQUIRE(TA_CDLDOJI_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, short_count, &begin, &produced, filloutInteger) == TA_INSUFFICIENT_HISTORY && !filled);
+    }
+    if (lookback >= count || warmup >= count || warmup <= lookback) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    CHECK(TA_CDLDOJI_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLDOJI_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    int range_begin, range_count;
+    CHECK(TA_CDLDOJI_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_CDLDOJI_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    CHECK(TA_CDLDOJI_Value(stream, &formingoutInteger));
+    REQUIRE(memcmp(&currentoutInteger, &formingoutInteger, sizeof(currentoutInteger)) == 0);
+    CHECK(TA_CDLDOJI_Value(filled, &formingoutInteger));
+    REQUIRE(memcmp(&filloutInteger[produced - 1], &formingoutInteger, sizeof(formingoutInteger)) == 0);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLDOJI_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLDOJI_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLDOJI_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLDOJI_OutRange(stream, &range_begin, &range_count));
+            REQUIRE(range_begin == begin && range_count == i - begin + 1);
+            CHECK(TA_CDLDOJI_Value(stream, &formingoutInteger));
+            REQUIRE(memcmp(&currentoutInteger, &formingoutInteger, sizeof(currentoutInteger)) == 0);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLDOJI_Close(stream));
+    CHECK(TA_CDLDOJI_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static int replay_CDLDOJISTAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
     CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
@@ -5409,6 +5491,79 @@ static int replay_EFI(int count, double data[6][count], int extra, int unstable,
     return EXIT_SUCCESS;
 }
 
+static int replay_EMA(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_EMA_Lookback(optInTimePeriod);
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_EMA_Stream *stream, *filled;
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup > count) warmup = count;
+    const int starts[] = { 0, lookback + 7 < count ? lookback + 7 : count - 1 };
+    printf("batch %zu\n", sizeof(starts) / sizeof(*starts));
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+    }
+    putchar('\n');
+    for (size_t range = 0; range < sizeof(starts) / sizeof(*starts); ++range) {
+        CHECK(TA_EMA(starts[range], count - 1, inReal, optInTimePeriod, &begin, &produced, filloutReal));
+        printf("%d %d %d", starts[range], begin, produced);
+        for (int i = 0; i < produced; ++i) {
+            print_real(filloutReal[i]);
+        }
+        putchar('\n');
+    }
+    if (lookback > 0) {
+        int short_count = lookback < count ? lookback : count;
+        REQUIRE(TA_EMA_Open(&stream, inReal, short_count, optInTimePeriod, &currentoutReal) == TA_INSUFFICIENT_HISTORY && !stream);
+        REQUIRE(TA_EMA_OpenAndFill(&filled, inReal, short_count, optInTimePeriod, &begin, &produced, filloutReal) == TA_INSUFFICIENT_HISTORY && !filled);
+    }
+    if (lookback >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    CHECK(TA_EMA_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_EMA_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    int range_begin, range_count;
+    CHECK(TA_EMA_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_EMA_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    CHECK(TA_EMA_Value(stream, &formingoutReal));
+    REQUIRE(memcmp(&currentoutReal, &formingoutReal, sizeof(currentoutReal)) == 0);
+    CHECK(TA_EMA_Value(filled, &formingoutReal));
+    REQUIRE(memcmp(&filloutReal[produced - 1], &formingoutReal, sizeof(formingoutReal)) == 0);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_EMA_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_EMA_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_EMA_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_EMA_OutRange(stream, &range_begin, &range_count));
+            REQUIRE(range_begin == begin && range_count == i - begin + 1);
+            CHECK(TA_EMA_Value(stream, &formingoutReal));
+            REQUIRE(memcmp(&currentoutReal, &formingoutReal, sizeof(currentoutReal)) == 0);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_EMA_Close(stream));
+    CHECK(TA_EMA_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static int replay_EMV(int count, double data[6][count], int extra, int unstable, char **options)
 {
     CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
@@ -7145,6 +7300,101 @@ static int replay_MA(int count, double data[6][count], int extra, int unstable, 
     }
     CHECK(TA_MA_Close(stream));
     CHECK(TA_MA_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_MACD(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
+    const double *inReal = data[3];
+    int optInFastPeriod = atoi(options[0]);
+    int optInSlowPeriod = atoi(options[1]);
+    int optInSignalPeriod = atoi(options[2]);
+    int lookback = TA_MACD_Lookback(optInFastPeriod, optInSlowPeriod, optInSignalPeriod);
+    double filloutMACD[count], currentoutMACD, formingoutMACD;
+    double filloutMACDSignal[count], currentoutMACDSignal, formingoutMACDSignal;
+    double filloutMACDHist[count], currentoutMACDHist, formingoutMACDHist;
+    int begin, produced;
+    TA_MACD_Stream *stream, *filled;
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup > count) warmup = count;
+    const int starts[] = { 0, lookback + 7 < count ? lookback + 7 : count - 1 };
+    printf("batch %zu\n", sizeof(starts) / sizeof(*starts));
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+    }
+    putchar('\n');
+    for (size_t range = 0; range < sizeof(starts) / sizeof(*starts); ++range) {
+        CHECK(TA_MACD(starts[range], count - 1, inReal, optInFastPeriod, optInSlowPeriod, optInSignalPeriod, &begin, &produced, filloutMACD, filloutMACDSignal, filloutMACDHist));
+        printf("%d %d %d", starts[range], begin, produced);
+        for (int i = 0; i < produced; ++i) {
+            print_real(filloutMACD[i]);
+            print_real(filloutMACDSignal[i]);
+            print_real(filloutMACDHist[i]);
+        }
+        putchar('\n');
+    }
+    if (lookback > 0) {
+        int short_count = lookback < count ? lookback : count;
+        REQUIRE(TA_MACD_Open(&stream, inReal, short_count, optInFastPeriod, optInSlowPeriod, optInSignalPeriod, &currentoutMACD, &currentoutMACDSignal, &currentoutMACDHist) == TA_INSUFFICIENT_HISTORY && !stream);
+        REQUIRE(TA_MACD_OpenAndFill(&filled, inReal, short_count, optInFastPeriod, optInSlowPeriod, optInSignalPeriod, &begin, &produced, filloutMACD, filloutMACDSignal, filloutMACDHist) == TA_INSUFFICIENT_HISTORY && !filled);
+    }
+    if (lookback >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    CHECK(TA_MACD_Open(&stream, inReal, warmup, optInFastPeriod, optInSlowPeriod, optInSignalPeriod, &currentoutMACD, &currentoutMACDSignal, &currentoutMACDHist));
+    CHECK(TA_MACD_OpenAndFill(&filled, inReal, count, optInFastPeriod, optInSlowPeriod, optInSignalPeriod, &begin, &produced, filloutMACD, filloutMACDSignal, filloutMACDHist));
+    int range_begin, range_count;
+    CHECK(TA_MACD_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_MACD_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    CHECK(TA_MACD_Value(stream, &formingoutMACD, &formingoutMACDSignal, &formingoutMACDHist));
+    REQUIRE(memcmp(&currentoutMACD, &formingoutMACD, sizeof(currentoutMACD)) == 0);
+    REQUIRE(memcmp(&currentoutMACDSignal, &formingoutMACDSignal, sizeof(currentoutMACDSignal)) == 0);
+    REQUIRE(memcmp(&currentoutMACDHist, &formingoutMACDHist, sizeof(currentoutMACDHist)) == 0);
+    CHECK(TA_MACD_Value(filled, &formingoutMACD, &formingoutMACDSignal, &formingoutMACDHist));
+    REQUIRE(memcmp(&filloutMACD[produced - 1], &formingoutMACD, sizeof(formingoutMACD)) == 0);
+    REQUIRE(memcmp(&filloutMACDSignal[produced - 1], &formingoutMACDSignal, sizeof(formingoutMACDSignal)) == 0);
+    REQUIRE(memcmp(&filloutMACDHist[produced - 1], &formingoutMACDHist, sizeof(formingoutMACDHist)) == 0);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutMACD);
+    print_real(currentoutMACDSignal);
+    print_real(currentoutMACDHist);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutMACD[i - begin]);
+            print_real(filloutMACDSignal[i - begin]);
+            print_real(filloutMACDHist[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_MACD_Peek(stream, inReal[i], &currentoutMACD, &currentoutMACDSignal, &currentoutMACDHist));
+            print_real(currentoutMACD);
+            print_real(currentoutMACDSignal);
+            print_real(currentoutMACDHist);
+            CHECK(TA_MACD_Peek(stream, inReal[i - 1], &formingoutMACD, &formingoutMACDSignal, &formingoutMACDHist));
+            print_real(formingoutMACD);
+            print_real(formingoutMACDSignal);
+            print_real(formingoutMACDHist);
+            CHECK(TA_MACD_Update(stream, inReal[i], &currentoutMACD, &currentoutMACDSignal, &currentoutMACDHist));
+            print_real(currentoutMACD);
+            print_real(currentoutMACDSignal);
+            print_real(currentoutMACDHist);
+            CHECK(TA_MACD_OutRange(stream, &range_begin, &range_count));
+            REQUIRE(range_begin == begin && range_count == i - begin + 1);
+            CHECK(TA_MACD_Value(stream, &formingoutMACD, &formingoutMACDSignal, &formingoutMACDHist));
+            REQUIRE(memcmp(&currentoutMACD, &formingoutMACD, sizeof(currentoutMACD)) == 0);
+            REQUIRE(memcmp(&currentoutMACDSignal, &formingoutMACDSignal, sizeof(currentoutMACDSignal)) == 0);
+            REQUIRE(memcmp(&currentoutMACDHist, &formingoutMACDHist, sizeof(currentoutMACDHist)) == 0);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_MACD_Close(stream));
+    CHECK(TA_MACD_Close(filled));
     return EXIT_SUCCESS;
 }
 
@@ -9626,6 +9876,79 @@ static int replay_SINH(int count, double data[6][count], int extra, int unstable
     return EXIT_SUCCESS;
 }
 
+static int replay_SMA(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_SMA_Lookback(optInTimePeriod);
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_SMA_Stream *stream, *filled;
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (extra && warmup > count - 8) warmup = count - 8;
+    const int starts[] = { 0 };
+    printf("batch %zu\n", sizeof(starts) / sizeof(*starts));
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+    }
+    putchar('\n');
+    for (size_t range = 0; range < sizeof(starts) / sizeof(*starts); ++range) {
+        CHECK(TA_SMA(starts[range], count - 1, inReal, optInTimePeriod, &begin, &produced, filloutReal));
+        printf("%d %d %d", starts[range], begin, produced);
+        for (int i = 0; i < produced; ++i) {
+            print_real(filloutReal[i]);
+        }
+        putchar('\n');
+    }
+    if (lookback > 0) {
+        int short_count = lookback < count ? lookback : count;
+        REQUIRE(TA_SMA_Open(&stream, inReal, short_count, optInTimePeriod, &currentoutReal) == TA_INSUFFICIENT_HISTORY && !stream);
+        REQUIRE(TA_SMA_OpenAndFill(&filled, inReal, short_count, optInTimePeriod, &begin, &produced, filloutReal) == TA_INSUFFICIENT_HISTORY && !filled);
+    }
+    if (lookback >= count || warmup >= count || warmup <= lookback) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    CHECK(TA_SMA_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_SMA_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    int range_begin, range_count;
+    CHECK(TA_SMA_OutRange(stream, &range_begin, &range_count));
+    REQUIRE(range_begin == lookback && range_count == warmup - lookback);
+    CHECK(TA_SMA_OutRange(filled, &range_begin, &range_count));
+    REQUIRE(range_begin == begin && range_count == produced);
+    CHECK(TA_SMA_Value(stream, &formingoutReal));
+    REQUIRE(memcmp(&currentoutReal, &formingoutReal, sizeof(currentoutReal)) == 0);
+    CHECK(TA_SMA_Value(filled, &formingoutReal));
+    REQUIRE(memcmp(&filloutReal[produced - 1], &formingoutReal, sizeof(formingoutReal)) == 0);
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_SMA_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_SMA_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_SMA_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_SMA_OutRange(stream, &range_begin, &range_count));
+            REQUIRE(range_begin == begin && range_count == i - begin + 1);
+            CHECK(TA_SMA_Value(stream, &formingoutReal));
+            REQUIRE(memcmp(&currentoutReal, &formingoutReal, sizeof(currentoutReal)) == 0);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_SMA_Close(stream));
+    CHECK(TA_SMA_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static int replay_SMI(int count, double data[6][count], int extra, int unstable, char **options)
 {
     CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
@@ -11643,6 +11966,7 @@ static const ReplayRegistration stream_registration[] = {
     { "CDLCONCEALBABYSWALL", 0, replay_CDLCONCEALBABYSWALL },
     { "CDLCOUNTERATTACK", 0, replay_CDLCOUNTERATTACK },
     { "CDLDARKCLOUDCOVER", 1, replay_CDLDARKCLOUDCOVER },
+    { "CDLDOJI", 0, replay_CDLDOJI },
     { "CDLDOJISTAR", 0, replay_CDLDOJISTAR },
     { "CDLDRAGONFLYDOJI", 0, replay_CDLDRAGONFLYDOJI },
     { "CDLENGULFING", 0, replay_CDLENGULFING },
@@ -11711,6 +12035,7 @@ static const ReplayRegistration stream_registration[] = {
     { "DPO", 1, replay_DPO },
     { "DX", 1, replay_DX },
     { "EFI", 1, replay_EFI },
+    { "EMA", 1, replay_EMA },
     { "EMV", 2, replay_EMV },
     { "ER", 1, replay_ER },
     { "ERI", 1, replay_ERI },
@@ -11745,6 +12070,7 @@ static const ReplayRegistration stream_registration[] = {
     { "LN", 0, replay_LN },
     { "LOG10", 0, replay_LOG10 },
     { "MA", 2, replay_MA },
+    { "MACD", 3, replay_MACD },
     { "MACDEXT", 6, replay_MACDEXT },
     { "MACDFIX", 1, replay_MACDFIX },
     { "MAMA", 2, replay_MAMA },
@@ -11796,6 +12122,7 @@ static const ReplayRegistration stream_registration[] = {
     { "SI", 1, replay_SI },
     { "SIN", 0, replay_SIN },
     { "SINH", 0, replay_SINH },
+    { "SMA", 1, replay_SMA },
     { "SMI", 4, replay_SMI },
     { "SQRT", 0, replay_SQRT },
     { "SQZMOM", 6, replay_SQZMOM },

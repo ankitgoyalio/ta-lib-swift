@@ -120,7 +120,13 @@ extension FunctionDefinition {
                 SeriesMetadata(name: "outReal", kind: .real),
             ],
             supportsStreaming: true
-        )
+        ),
+        query: { context, _, outputIndex in
+            if outputIndex != nil {
+                return context.bopDisplayShift()
+            }
+            return context.bopLookback()
+        }
     ) { context, inputs, _, range in
         guard case let .real(inOpen) = inputs["inOpen"] else {
             throw CalculationError.invalidInput(name: "inOpen")
@@ -139,6 +145,8 @@ extension FunctionDefinition {
     }
 }
 
+// The pinned bop.c pointwise body returns zero for a nonpositive
+// high–low range before dividing the signed candle body.
 struct BOPKernel: Sendable {
 
 

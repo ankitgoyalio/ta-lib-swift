@@ -1,5 +1,7 @@
 import Darwin
 
+// The pinned fisher.c Batch uses block extrema and Stream uses ALT1
+// rolling extrema. Both feed the same recursive transform and lagged trigger.
 // Batch takes the pinned block extrema path. Streaming uses the ALT1 rolling extrema path.
 struct FISHERKernel: Sendable {
     private let lookback: Int

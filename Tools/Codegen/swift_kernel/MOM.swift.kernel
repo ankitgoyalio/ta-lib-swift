@@ -1,3 +1,5 @@
+// The pinned mom.c Batch and Stream subtract the observation one period
+// behind the current input, including when a batch begins at an explicit range.
 struct MOMKernel: Sendable {
     private var prices: RollingWindow<Double>
 
