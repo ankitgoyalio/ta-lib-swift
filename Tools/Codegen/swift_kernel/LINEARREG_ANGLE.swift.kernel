@@ -1,0 +1,1 @@
+typealias LINEARREG_ANGLEKernel = LinearRegressionKernel<RegressionAngle>

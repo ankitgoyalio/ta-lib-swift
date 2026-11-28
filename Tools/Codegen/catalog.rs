@@ -62,7 +62,7 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
             "EMA" => crate::ema::generate(input, revision),
             "MACD" => crate::macd::generate(input, revision),
             "CDLDOJI" => crate::swift_kernel::cdldoji::emit(input, revision),
-            _ => emit(&resolved, row, &plan, &helpers, root, revision)
+            _ => emit(&resolved, row, &plan, &helpers, root, revision, &by_name)
                 .unwrap_or_else(|error| panic!("{name} [{}]: {error}", plan_name(&plan))),
         };
         fs::write(output.join(format!("{name}.swift")), source).unwrap();
@@ -75,7 +75,7 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
 
 fn emit(
     function: &FuncDef, row: &FuncRow, plan: &StreamPlan<'_>, helpers: &HelperRegistry,
-    root: &Path, revision: &str,
+    root: &Path, revision: &str, definitions: &BTreeMap<&str, &FuncDef>,
 ) -> Result<String, String> {
     let name = &function.name;
     let mut source = format!("{HEADER} from TA-Lib {revision}.\n");
@@ -96,6 +96,10 @@ fn emit(
             crate::pointwise::emit(function, model, helpers)?
         };
         source.push_str(&kernel);
+    } else if let StreamPlan::Composed(composed) = plan {
+        let child = composed.subs.first().ok_or("missing composed child")?.callee.to_uppercase();
+        let child = definitions.get(child.as_str()).ok_or("unknown composed child")?;
+        source.push_str(&crate::composed::emit(composed, child)?);
     } else {
         return Err("no lowering for this stream plan".into());
     }

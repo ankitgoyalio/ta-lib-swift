@@ -22,6 +22,26 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "BETA": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.betaLookback(period: try fields.integer("optInTimePeriod", default: 5))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal0 = try leg.inputs[0].realValues()
+            let inReal1 = try leg.inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
+            let stream = try context.openBETA(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openBETAAndFill(inReal0, inReal1, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
+                update: { stream, index in try stream.update(inReal0[index], inReal1[index]) }
+            )
+        }
+    ),
     "CDL2CROWS": StreamBinding(
         comparison: .exact,
         lookback: { context, fields in
@@ -527,6 +547,238 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) }
+            )
+        }
+    ),
+    "CORREL": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.correlLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal0 = try leg.inputs[0].realValues()
+            let inReal1 = try leg.inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            let stream = try context.openCORREL(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openCORRELAndFill(inReal0, inReal1, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
+                update: { stream, index in try stream.update(inReal0[index], inReal1[index]) }
+            )
+        }
+    ),
+    "KURTOSIS": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.kurtosisLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            let stream = try context.openKURTOSIS(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openKURTOSISAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "LINEARREG": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.linearregLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let stream = try context.openLINEARREG(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openLINEARREGAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "LINEARREG_ANGLE": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            try context.linearreg_angleLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let stream = try context.openLINEARREG_ANGLE(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openLINEARREG_ANGLEAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "LINEARREG_INTERCEPT": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.linearreg_interceptLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let stream = try context.openLINEARREG_INTERCEPT(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openLINEARREG_INTERCEPTAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "LINEARREG_SLOPE": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.linearreg_slopeLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let stream = try context.openLINEARREG_SLOPE(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openLINEARREG_SLOPEAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "MEDIAN": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.medianLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            let stream = try context.openMEDIAN(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMEDIANAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "PERCENTILE": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.percentileLookback(period: try fields.integer("optInTimePeriod", default: 100), percentile: try fields.real("optInPercentile", default: 50.0))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 100)
+            let optInPercentile = try fields.real("optInPercentile", default: 50.0)
+            let stream = try context.openPERCENTILE(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, percentile: optInPercentile)
+            let filled = try context.openPERCENTILEAndFill(history: inReal, period: optInTimePeriod, percentile: optInPercentile)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "PERCENTRANK": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.percentrankLookback(period: try fields.integer("optInTimePeriod", default: 100))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 100)
+            let stream = try context.openPERCENTRANK(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openPERCENTRANKAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "STDDEV": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.stddevLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
+            let optInNbDev = try fields.real("optInNbDev", default: 1.0)
+            let stream = try context.openSTDDEV(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, nbDev: optInNbDev)
+            let filled = try context.openSTDDEVAndFill(history: inReal, period: optInTimePeriod, nbDev: optInNbDev)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "TSF": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.tsfLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let stream = try context.openTSF(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openTSFAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
+            )
+        }
+    ),
+    "VAR": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.varLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
+            let optInNbDev = try fields.real("optInNbDev", default: 1.0)
+            let stream = try context.openVAR(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, nbDev: optInNbDev)
+            let filled = try context.openVARAndFill(history: inReal, period: optInTimePeriod, nbDev: optInNbDev)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) }
             )
         }
     ),

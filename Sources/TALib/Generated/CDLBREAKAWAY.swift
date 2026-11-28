@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdlbreakawayLookback() -> Int {
+        return resolvedCDLBREAKAWAYLookback()
+    }
+
+    func resolvedCDLBREAKAWAYLookback() -> Int {
         return (candleSettings.bodyLong.averagePeriod + 4)
     }
 

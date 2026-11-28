@@ -6,6 +6,10 @@ import Darwin
 extension CalculationContext {
     public func cdldarkcloudcoverLookback(penetration optInPenetration: Double = 0.5) throws -> Int {
         _ = try Validation.real(optInPenetration, named: "optInPenetration", in: 0.0...3e37)
+        return resolvedCDLDARKCLOUDCOVERLookback(optInPenetration)
+    }
+
+    func resolvedCDLDARKCLOUDCOVERLookback(_ optInPenetration: Double) -> Int {
         return (candleSettings.bodyLong.averagePeriod + 1)
     }
 

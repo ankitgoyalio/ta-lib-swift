@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdlengulfingLookback() -> Int {
+        return resolvedCDLENGULFINGLookback()
+    }
+
+    func resolvedCDLENGULFINGLookback() -> Int {
         return 2
     }
 

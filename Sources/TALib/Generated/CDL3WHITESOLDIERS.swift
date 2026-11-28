@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdl3whitesoldiersLookback() -> Int {
+        return resolvedCDL3WHITESOLDIERSLookback()
+    }
+
+    func resolvedCDL3WHITESOLDIERSLookback() -> Int {
         return (Swift.max(Swift.max(candleSettings.shadowVeryShort.averagePeriod, candleSettings.bodyShort.averagePeriod), Swift.max(candleSettings.far.averagePeriod, candleSettings.near.averagePeriod)) + 2)
     }
 

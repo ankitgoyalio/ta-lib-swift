@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdlclosingmarubozuLookback() -> Int {
+        return resolvedCDLCLOSINGMARUBOZULookback()
+    }
+
+    func resolvedCDLCLOSINGMARUBOZULookback() -> Int {
         return Swift.max(candleSettings.bodyLong.averagePeriod, candleSettings.shadowVeryShort.averagePeriod)
     }
 

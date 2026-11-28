@@ -42,6 +42,48 @@ static int replay_ADD(int count, double data[6][count], int extra, int unstable,
     return EXIT_SUCCESS;
 }
 
+static int replay_BETA(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal0 = data[3];
+    const double *inReal1 = data[4];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_BETA_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_BETA_Stream *stream, *filled;
+    CHECK(TA_BETA_Open(&stream, inReal0, inReal1, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_BETA_OpenAndFill(&filled, inReal0, inReal1, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal0[i]);
+        print_real(inReal1[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_BETA_Peek(stream, inReal0[i], inReal1[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_BETA_Peek(stream, inReal0[i - 1], inReal1[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_BETA_Update(stream, inReal0[i], inReal1[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_BETA_Close(stream));
+    CHECK(TA_BETA_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static int replay_CDL2CROWS(int count, double data[6][count], int extra, int unstable, char **options)
 {
     (void)unstable;
@@ -1146,8 +1188,494 @@ static int replay_CDLHANGINGMAN(int count, double data[6][count], int extra, int
     return EXIT_SUCCESS;
 }
 
+static int replay_CORREL(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal0 = data[3];
+    const double *inReal1 = data[4];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_CORREL_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_CORREL_Stream *stream, *filled;
+    CHECK(TA_CORREL_Open(&stream, inReal0, inReal1, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_CORREL_OpenAndFill(&filled, inReal0, inReal1, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal0[i]);
+        print_real(inReal1[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CORREL_Peek(stream, inReal0[i], inReal1[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_CORREL_Peek(stream, inReal0[i - 1], inReal1[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_CORREL_Update(stream, inReal0[i], inReal1[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CORREL_Close(stream));
+    CHECK(TA_CORREL_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_KURTOSIS(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_KURTOSIS_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_KURTOSIS_Stream *stream, *filled;
+    CHECK(TA_KURTOSIS_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_KURTOSIS_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_KURTOSIS_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_KURTOSIS_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_KURTOSIS_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_KURTOSIS_Close(stream));
+    CHECK(TA_KURTOSIS_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_LINEARREG(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_LINEARREG_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_LINEARREG_Stream *stream, *filled;
+    CHECK(TA_LINEARREG_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_LINEARREG_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_LINEARREG_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_LINEARREG_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_LINEARREG_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_LINEARREG_Close(stream));
+    CHECK(TA_LINEARREG_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_LINEARREG_ANGLE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_LINEARREG_ANGLE_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_LINEARREG_ANGLE_Stream *stream, *filled;
+    CHECK(TA_LINEARREG_ANGLE_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_LINEARREG_ANGLE_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_LINEARREG_ANGLE_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_LINEARREG_ANGLE_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_LINEARREG_ANGLE_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_LINEARREG_ANGLE_Close(stream));
+    CHECK(TA_LINEARREG_ANGLE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_LINEARREG_INTERCEPT(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_LINEARREG_INTERCEPT_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_LINEARREG_INTERCEPT_Stream *stream, *filled;
+    CHECK(TA_LINEARREG_INTERCEPT_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_LINEARREG_INTERCEPT_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_LINEARREG_INTERCEPT_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_LINEARREG_INTERCEPT_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_LINEARREG_INTERCEPT_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_LINEARREG_INTERCEPT_Close(stream));
+    CHECK(TA_LINEARREG_INTERCEPT_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_LINEARREG_SLOPE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_LINEARREG_SLOPE_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_LINEARREG_SLOPE_Stream *stream, *filled;
+    CHECK(TA_LINEARREG_SLOPE_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_LINEARREG_SLOPE_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_LINEARREG_SLOPE_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_LINEARREG_SLOPE_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_LINEARREG_SLOPE_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_LINEARREG_SLOPE_Close(stream));
+    CHECK(TA_LINEARREG_SLOPE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_MEDIAN(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_MEDIAN_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_MEDIAN_Stream *stream, *filled;
+    CHECK(TA_MEDIAN_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_MEDIAN_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_MEDIAN_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_MEDIAN_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_MEDIAN_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_MEDIAN_Close(stream));
+    CHECK(TA_MEDIAN_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_PERCENTILE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    double optInPercentile = strtod(options[1], NULL);
+    int lookback = TA_PERCENTILE_Lookback(optInTimePeriod, optInPercentile);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_PERCENTILE_Stream *stream, *filled;
+    CHECK(TA_PERCENTILE_Open(&stream, inReal, warmup, optInTimePeriod, optInPercentile, &currentoutReal));
+    CHECK(TA_PERCENTILE_OpenAndFill(&filled, inReal, count, optInTimePeriod, optInPercentile, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_PERCENTILE_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_PERCENTILE_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_PERCENTILE_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_PERCENTILE_Close(stream));
+    CHECK(TA_PERCENTILE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_PERCENTRANK(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_PERCENTRANK_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_PERCENTRANK_Stream *stream, *filled;
+    CHECK(TA_PERCENTRANK_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_PERCENTRANK_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_PERCENTRANK_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_PERCENTRANK_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_PERCENTRANK_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_PERCENTRANK_Close(stream));
+    CHECK(TA_PERCENTRANK_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_STDDEV(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    double optInNbDev = strtod(options[1], NULL);
+    int lookback = TA_STDDEV_Lookback(optInTimePeriod, optInNbDev);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_STDDEV_Stream *stream, *filled;
+    CHECK(TA_STDDEV_Open(&stream, inReal, warmup, optInTimePeriod, optInNbDev, &currentoutReal));
+    CHECK(TA_STDDEV_OpenAndFill(&filled, inReal, count, optInTimePeriod, optInNbDev, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_STDDEV_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_STDDEV_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_STDDEV_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_STDDEV_Close(stream));
+    CHECK(TA_STDDEV_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_TSF(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    int lookback = TA_TSF_Lookback(optInTimePeriod);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_TSF_Stream *stream, *filled;
+    CHECK(TA_TSF_Open(&stream, inReal, warmup, optInTimePeriod, &currentoutReal));
+    CHECK(TA_TSF_OpenAndFill(&filled, inReal, count, optInTimePeriod, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_TSF_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_TSF_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_TSF_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_TSF_Close(stream));
+    CHECK(TA_TSF_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_VAR(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inReal = data[3];
+    int optInTimePeriod = atoi(options[0]);
+    double optInNbDev = strtod(options[1], NULL);
+    int lookback = TA_VAR_Lookback(optInTimePeriod, optInNbDev);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    double filloutReal[count], currentoutReal, formingoutReal;
+    int begin, produced;
+    TA_VAR_Stream *stream, *filled;
+    CHECK(TA_VAR_Open(&stream, inReal, warmup, optInTimePeriod, optInNbDev, &currentoutReal));
+    CHECK(TA_VAR_OpenAndFill(&filled, inReal, count, optInTimePeriod, optInNbDev, &begin, &produced, filloutReal));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    print_real(currentoutReal);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inReal[i]);
+        if (i >= begin && i < begin + produced) {
+            print_real(filloutReal[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_VAR_Peek(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+            CHECK(TA_VAR_Peek(stream, inReal[i - 1], &formingoutReal));
+            print_real(formingoutReal);
+            CHECK(TA_VAR_Update(stream, inReal[i], &currentoutReal));
+            print_real(currentoutReal);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_VAR_Close(stream));
+    CHECK(TA_VAR_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static const ReplayRegistration stream_registration[] = {
     { "ADD", 0, replay_ADD },
+    { "BETA", 1, replay_BETA },
     { "CDL2CROWS", 0, replay_CDL2CROWS },
     { "CDL3BLACKCROWS", 0, replay_CDL3BLACKCROWS },
     { "CDL3INSIDE", 0, replay_CDL3INSIDE },
@@ -1172,4 +1700,16 @@ static const ReplayRegistration stream_registration[] = {
     { "CDLGRAVESTONEDOJI", 0, replay_CDLGRAVESTONEDOJI },
     { "CDLHAMMER", 0, replay_CDLHAMMER },
     { "CDLHANGINGMAN", 0, replay_CDLHANGINGMAN },
+    { "CORREL", 1, replay_CORREL },
+    { "KURTOSIS", 1, replay_KURTOSIS },
+    { "LINEARREG", 1, replay_LINEARREG },
+    { "LINEARREG_ANGLE", 1, replay_LINEARREG_ANGLE },
+    { "LINEARREG_INTERCEPT", 1, replay_LINEARREG_INTERCEPT },
+    { "LINEARREG_SLOPE", 1, replay_LINEARREG_SLOPE },
+    { "MEDIAN", 1, replay_MEDIAN },
+    { "PERCENTILE", 2, replay_PERCENTILE },
+    { "PERCENTRANK", 1, replay_PERCENTRANK },
+    { "STDDEV", 2, replay_STDDEV },
+    { "TSF", 1, replay_TSF },
+    { "VAR", 2, replay_VAR },
 };

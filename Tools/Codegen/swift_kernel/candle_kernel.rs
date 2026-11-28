@@ -8,10 +8,6 @@ use ta_codegen_lib::streaming::{self, StreamModel};
 
 use super::{candle, candle_stream};
 
-pub fn lookback(function: &FuncDef, body: &[Statement], value: &Expr) -> String {
-    Renderer::new(function, body, "candleSettings").expr(value)
-}
-
 pub fn emit(function: &FuncDef, model: &StreamModel<'_>) -> Result<String, String> {
     if function.outputs.len() != 1
         || function.outputs[0].name != "outInteger"

@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdl3outsideLookback() -> Int {
+        return resolvedCDL3OUTSIDELookback()
+    }
+
+    func resolvedCDL3OUTSIDELookback() -> Int {
         return 3
     }
 

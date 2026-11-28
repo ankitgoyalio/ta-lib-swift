@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdl3linestrikeLookback() -> Int {
+        return resolvedCDL3LINESTRIKELookback()
+    }
+
+    func resolvedCDL3LINESTRIKELookback() -> Int {
         return (candleSettings.near.averagePeriod + 3)
     }
 

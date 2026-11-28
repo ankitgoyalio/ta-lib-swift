@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdl2crowsLookback() -> Int {
+        return resolvedCDL2CROWSLookback()
+    }
+
+    func resolvedCDL2CROWSLookback() -> Int {
         return (candleSettings.bodyLong.averagePeriod + 2)
     }
 

@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdldragonflydojiLookback() -> Int {
+        return resolvedCDLDRAGONFLYDOJILookback()
+    }
+
+    func resolvedCDLDRAGONFLYDOJILookback() -> Int {
         return Swift.max(candleSettings.bodyDoji.averagePeriod, candleSettings.shadowVeryShort.averagePeriod)
     }
 

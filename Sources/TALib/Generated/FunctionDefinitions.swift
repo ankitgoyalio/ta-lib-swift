@@ -3,6 +3,7 @@
 extension FunctionDefinition {
     static let catalog: [Self] = [
         .add,
+        .beta,
         .cdl2crows,
         .cdl3blackcrows,
         .cdl3inside,
@@ -28,8 +29,20 @@ extension FunctionDefinition {
         .cdlgravestonedoji,
         .cdlhammer,
         .cdlhangingman,
+        .correl,
         .ema,
+        .kurtosis,
+        .linearreg,
+        .linearreg_angle,
+        .linearreg_intercept,
+        .linearreg_slope,
         .macd,
+        .median,
+        .percentile,
+        .percentrank,
         .sma,
+        .stddev,
+        .tsf,
+        .`var`,
     ]
 }

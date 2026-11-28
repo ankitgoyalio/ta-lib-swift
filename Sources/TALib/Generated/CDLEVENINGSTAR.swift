@@ -6,6 +6,10 @@ import Darwin
 extension CalculationContext {
     public func cdleveningstarLookback(penetration optInPenetration: Double = 0.3) throws -> Int {
         _ = try Validation.real(optInPenetration, named: "optInPenetration", in: 0.0...3e37)
+        return resolvedCDLEVENINGSTARLookback(optInPenetration)
+    }
+
+    func resolvedCDLEVENINGSTARLookback(_ optInPenetration: Double) -> Int {
         return (Swift.max(candleSettings.bodyShort.averagePeriod, candleSettings.bodyLong.averagePeriod) + 2)
     }
 

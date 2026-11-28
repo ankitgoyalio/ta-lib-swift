@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdl3blackcrowsLookback() -> Int {
+        return resolvedCDL3BLACKCROWSLookback()
+    }
+
+    func resolvedCDL3BLACKCROWSLookback() -> Int {
         return (candleSettings.shadowVeryShort.averagePeriod + 3)
     }
 

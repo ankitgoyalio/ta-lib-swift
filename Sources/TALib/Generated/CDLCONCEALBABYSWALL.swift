@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdlconcealbabyswallLookback() -> Int {
+        return resolvedCDLCONCEALBABYSWALLLookback()
+    }
+
+    func resolvedCDLCONCEALBABYSWALLLookback() -> Int {
         return (candleSettings.shadowVeryShort.averagePeriod + 3)
     }
 

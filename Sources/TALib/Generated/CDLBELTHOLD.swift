@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cdlbeltholdLookback() -> Int {
+        return resolvedCDLBELTHOLDLookback()
+    }
+
+    func resolvedCDLBELTHOLDLookback() -> Int {
         return Swift.max(candleSettings.bodyLong.averagePeriod, candleSettings.shadowVeryShort.averagePeriod)
     }
 
