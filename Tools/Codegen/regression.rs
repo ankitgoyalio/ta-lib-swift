@@ -19,8 +19,13 @@ impl Registration {
 
     pub fn register(&mut self, function: &FuncDef, row: &FuncRow) {
         let signature = Signature::new(row).unwrap_or_else(|error| panic!("{}: {error}", row.name));
-        self.swift(function, &signature);
-        self.c(function, &signature, row);
+        let unstable = if row.name == "ADXR" {
+            Some("TA_FUNC_UNST_ADX")
+        } else {
+            row.unst.as_ref().map(|unst| unst.c_name.as_str())
+        };
+        self.swift(function, &signature, unstable);
+        self.c(function, &signature, unstable);
     }
 
     pub fn write(self, output: &Path) {
@@ -34,11 +39,15 @@ impl Registration {
         )).unwrap();
     }
 
-    fn swift(&mut self, function: &FuncDef, sig: &Signature) {
+    fn swift(&mut self, function: &FuncDef, sig: &Signature, unstable: Option<&str>) {
         let name = &function.name;
         let method = name.to_lowercase();
         let lane = if function.flags.iter().any(|flag| flag == "uses_transcendental") { "transcendental" } else { "exact" };
-        let mut source = format!("    {name:?}: StreamBinding(\n        comparison: .{lane},\n        lookback: {{ context, fields in\n");
+        let unstable = unstable.map_or_else(String::new, |id| format!(
+            "        unstableFunction: .{},\n",
+            crate::swift_lookback::unstable_member(id.strip_prefix("TA_FUNC_UNST_").unwrap()),
+        ));
+        let mut source = format!("    {name:?}: StreamBinding(\n{unstable}        comparison: .{lane},\n        lookback: {{ context, fields in\n");
         let options = joined(sig.options.iter().map(|opt| format!(
             "{}: try fields.{}({:?}, default: {})", opt.label, opt.kind, opt.name, opt.default)));
         let check = if sig.options.is_empty() { "" } else { "try " };
@@ -75,13 +84,13 @@ impl Registration {
         self.swift_entries.push_str(&source);
     }
 
-    fn c(&mut self, function: &FuncDef, sig: &Signature, row: &FuncRow) {
+    fn c(&mut self, function: &FuncDef, sig: &Signature, unstable: Option<&str>) {
         let name = &function.name;
         let c = &mut self.c_functions;
         writeln!(c, "\nstatic int replay_{name}(int count, double data[6][count], int extra, int unstable, char **options)").unwrap();
         writeln!(c, "{{").unwrap();
-        if let Some(unst) = &row.unst {
-            writeln!(c, "    CHECK(TA_SetUnstablePeriod({}, (unsigned int)unstable));", unst.c_name).unwrap();
+        if let Some(unstable) = unstable {
+            writeln!(c, "    CHECK(TA_SetUnstablePeriod({unstable}, (unsigned int)unstable));").unwrap();
         } else {
             writeln!(c, "    (void)unstable;").unwrap();
         }

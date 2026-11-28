@@ -77,6 +77,12 @@ single-bar update returns the result directly.
 
 Use upstream argument names in kernel signatures. The generated public API uses
 Swift labels and validates complete input observations before calling the kernel.
+
+A DualMode plan with a common Batch and Stream path can supply two arm states
+in `Tools/Codegen/swift_kernel/<NAME>.swift.dual`. Define `<NAME>ModeA` and
+`<NAME>ModeB` with the same initializer, update, and peek signatures as a
+kernel override. The generator uses the pinned plan’s predicate to select a
+state and uses the shared Lookback to seed ranged batches and align outputs.
 The [catalog generation plan](../docs/design/catalog-generation.md) describes
 the remaining shared lowering work.
 

@@ -42,7 +42,7 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         if params.funcName == "MACD" { return try lookbackMACD(params) }
         if let identifier = params.funcName, let binding = streamRegistration[identifier] {
             do {
-                let context = try params.calculationContext()
+                let context = try binding.context(for: params)
                 var response = ["retCode": 0, "lookback": try binding.lookback(context, request.fields)]
                 if let candleDisplayShift = binding.candleDisplayShift {
                     response["displayShift"] = try candleDisplayShift(context, request.fields)
@@ -77,8 +77,8 @@ func dispatch(_ request: Request) throws -> [String: Any] {
     default:
         if request.method.hasPrefix("TA_") {
             let identifier = String(request.method.dropFirst(3))
-            if streamRegistration[identifier] != nil {
-                return try catalogBatch(identifier, request)
+            if let binding = streamRegistration[identifier] {
+                return try catalogBatch(identifier, request, binding)
             }
         }
         throw ServerError.unsupported

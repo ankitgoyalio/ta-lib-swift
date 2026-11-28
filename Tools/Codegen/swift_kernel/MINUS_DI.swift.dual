@@ -1,0 +1,7 @@
+enum MINUS_DILeg: DirectionalLeg {
+    static let positive = false
+    static let usesTrueRange = true
+}
+
+typealias MINUS_DIModeA = RawDirectionalMode<MINUS_DILeg>
+typealias MINUS_DIModeB = SmoothedDirectionalMode<MINUS_DILeg>
