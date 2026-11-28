@@ -117,7 +117,7 @@ fn expression(value: &Expr, model: &StreamModel<'_>, trailing: Option<&str>) -> 
     }
 }
 
-fn binary(op: &BinOp) -> &'static str {
+pub(crate) fn binary(op: &BinOp) -> &'static str {
     match op {
         BinOp::Add => "+",
         BinOp::Sub => "-",

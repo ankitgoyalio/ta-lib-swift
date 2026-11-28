@@ -20,8 +20,9 @@ swift test
 `Tools/upstream-revision` pins the exact commit. The generator runs as an
 out-of-tree example of the upstream `ta_codegen` crate. It reuses the upstream
 YAML and C parsers and streaming analysis, then lowers the batch and streaming
-statements into Swift. The current backend supports SMA's rolling sum. It
-rejects unsupported IR instead of accepting it with missing computations.
+statements into Swift. The backend lowers SMA's rolling sum and EMA's
+recursive state, including the fused step and automatic stabilization rules.
+It rejects unsupported IR.
 
 To extend the prototype, add a function emitter and template under
 `Tools/Codegen`. Keep generated functions in individual files under
@@ -45,7 +46,9 @@ streaming corpus to Swift and compares Open, Update, Peek and OpenAndFill
 through public APIs against a C sidecar using the pinned corpus generator and
 reference stream. Both transports preserve floating-point bits.
 
-The Swift comparison is limited to SMA. C buffer capacity, alternate
+The Swift comparison covers SMA and EMA. EMA checks both fixed and automatic
+stabilization, range-specific seeding, and insufficient warm-up history.
+C buffer capacity, alternate
 single-precision APIs and probes for functions outside this slice are skipped
 by the development adapter. The patch is applied to the build copy.
 

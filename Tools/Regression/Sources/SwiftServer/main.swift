@@ -28,35 +28,61 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         return ["retCode": keys.contains(params.key ?? "") ? 0 : 2, "value": 0]
     case "TA_SMA":
         return try batch(params)
+    case "TA_EMA":
+        return try batch(params, identifier: "EMA", using: emaContext(stabilization: params.unstablePeriod ?? 0))
     case "abstract_get_lookback":
-        guard params.funcName == "SMA" else { throw ServerError.unsupported }
-        let period = try smaPeriod(params)
-        do { return ["retCode": 0, "lookback": try context.smaLookback(period: period)] }
-        catch let error as CalculationError { return ["retCode": retCode(error), "lookback": -1] }
+        return try lookback(params)
     case "fuzz_in_hash":
         return ["in_hash": try runReference(["hash"] + params.corpusArguments()).first ?? ""]
     case "stream_verify":
-        guard params.funcName == "TA_SMA" else { return ["error": "not_streamable"] }
-        return try verifySMA(params)
+        switch params.funcName {
+        case "TA_SMA": return try verifySMA(params)
+        case "TA_EMA": return try verifyEMA(params)
+        default: return ["error": "not_streamable"]
+        }
     default:
         throw ServerError.unsupported
     }
 }
 
 func smaPeriod(_ params: Parameters) throws -> Int {
+    try timePeriod(params, for: "SMA")
+}
+
+func timePeriod(_ params: Parameters, for identifier: String) throws -> Int {
     if let period = params.optInTimePeriod, period != Int(Int32.min) { return period }
-    let metadata = try require(context.metadata(for: "SMA"))
+    let metadata = try require(context.metadata(for: identifier))
     guard let value = metadata.parameters.first?.defaultValue, case let .integer(period) = value else {
         throw ServerError.malformed
     }
     return period
 }
 
-func batch(_ params: Parameters) throws -> [String: Any] {
+func lookback(_ params: Parameters) throws -> [String: Any] {
+    let identifier = try require(params.funcName)
+    let period = try timePeriod(params, for: identifier)
+    do {
+        let lookback: Int
+        switch identifier {
+        case "SMA": lookback = try context.smaLookback(period: period)
+        case "EMA":
+            let configured = try emaContext(stabilization: params.unstablePeriod ?? 0)
+            lookback = try configured.emaLookback(period: period)
+        default: throw ServerError.unsupported
+        }
+        return ["retCode": 0, "lookback": lookback]
+    } catch let error as CalculationError {
+        return ["retCode": retCode(error), "lookback": -1]
+    }
+}
+
+func batch(
+    _ params: Parameters, identifier: String = "SMA", using calculationContext: CalculationContext = .default
+) throws -> [String: Any] {
     let start = try require(params.startIdx)
     let end = try require(params.endIdx)
     let input = try require(params.inReal).values
-    let period = try smaPeriod(params)
+    let period = try timePeriod(params, for: identifier)
     do {
         // C's wire format can represent a reversed interval, which cannot be
         // represented as a Swift ClosedRange.
@@ -66,8 +92,8 @@ func batch(_ params: Parameters) throws -> [String: Any] {
         }
         let clock = ContinuousClock()
         let began = clock.now
-        let result = try context.calculate(
-            "SMA", inputs: ["inReal": .real(input)],
+        let result = try calculationContext.calculate(
+            identifier, inputs: ["inReal": .real(input)],
             parameters: ["optInTimePeriod": .integer(period)], range: start...end
         )
         let elapsed = (clock.now - began).components

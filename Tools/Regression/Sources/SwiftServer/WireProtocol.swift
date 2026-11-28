@@ -12,6 +12,7 @@ struct Parameters: Decodable {
     var endIdx: Int?
     var inReal: HexSeries?
     var optInTimePeriod: Int?
+    var unstablePeriod: Int?
     var gen_shape: Int?
     var gen_seed: Int?
     var gen_n: Int?
@@ -77,4 +78,5 @@ enum ServerError: Error {
     case unsupported
     case malformed
     case referenceFailed
+    case emaMismatch(String)
 }

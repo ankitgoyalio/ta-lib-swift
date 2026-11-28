@@ -13,7 +13,7 @@ extension CalculationContext {
     /// The metadata of every function available in this package.
     public static let functions = definitions.map(\.metadata)
 
-    private static let definitions: [FunctionDefinition] = [.sma]
+    private static let definitions: [FunctionDefinition] = [.sma, .ema]
 
     /// Find a TA Function by exact upstream identifier, such as `SMA`.
     public func metadata(for identifier: String) -> FunctionMetadata? {

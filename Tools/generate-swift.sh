@@ -13,14 +13,18 @@ fi
 # Cargo lockfile, C parser, IR and streaming analyzer.
 staging=$(mktemp -d "${TMPDIR:-/tmp}/ta-swift-codegen.XXXXXXXX")
 trap 'rm -rf "$staging"' EXIT
-git -C "$upstream" archive HEAD ta_codegen/generator ta_codegen/input/sma rust-toolchain.toml | tar -xf - -C "$staging"
+git -C "$upstream" archive HEAD ta_codegen/generator ta_codegen/input/sma ta_codegen/input/ema ta_codegen/input/helpers rust-toolchain.toml | tar -xf - -C "$staging"
 cp -R "$root/Tools/Codegen/." "$staging/ta_codegen/generator/examples/"
 export CARGO_TARGET_DIR="$root/.build/swift-codegen"
 cd "$staging/ta_codegen/generator"
-cargo run --locked --example swift_codegen -- "$staging/ta_codegen/input" "$revision" > "$staging/SMA.swift"
-target="$root/Sources/TALib/Generated/SMA.swift"
-case "${2:-}" in
-    "") cp "$staging/SMA.swift" "$target" ;;
-    --check) diff -u "$target" "$staging/SMA.swift" ;;
-    *) printf 'Usage: %s [upstream checkout] [--check]\n' "$0" >&2; exit 2 ;;
-esac
+for function in SMA EMA; do
+    cargo run --locked --example swift_codegen -- "$staging/ta_codegen/input" "$revision" "$function" > "$staging/$function.swift"
+done
+for function in SMA EMA; do
+    target="$root/Sources/TALib/Generated/$function.swift"
+    case "${2:-}" in
+        "") cp "$staging/$function.swift" "$target" ;;
+        --check) diff -u "$target" "$staging/$function.swift" ;;
+        *) printf 'Usage: %s [upstream checkout] [--check]\n' "$0" >&2; exit 2 ;;
+    esac
+done

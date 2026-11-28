@@ -1,6 +1,8 @@
 // An out-of-tree prototype backend for the pinned ta_codegen crate.
 #[path = "swift_kernel/mod.rs"]
 mod swift_kernel;
+#[path = "swift_kernel/ema.rs"]
+mod ema;
 
 use std::path::Path;
 use ta_codegen_lib::ir::{BinOp, Expr, LookbackExpr, ParamType, Statement, VarType};
@@ -11,7 +13,15 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let inputs = args.next().expect("path to upstream ta_codegen/input");
     let revision = args.next().expect("upstream revision");
-    let path = Path::new(&inputs).join("sma");
+    match args.next().as_deref() {
+        Some("SMA") => print!("{}", generate_sma(Path::new(&inputs), &revision)),
+        Some("EMA") => print!("{}", ema::generate(Path::new(&inputs), &revision)),
+        _ => panic!("expected supported function identifier"),
+    }
+}
+
+fn generate_sma(inputs: &Path, revision: &str) -> String {
+    let path = inputs.join("sma");
 
     let mut function = yaml::parse_yaml(&path.join("sma.yaml"));
     c_source::wire_parsed_source(&mut function, &c_source::parse_c_source(&path.join("sma.c")));
@@ -45,8 +55,8 @@ fn main() {
 
     let batch = swift_kernel::batch(&function, &model, state);
     let step = swift_kernel::step(&model, state, &ring.var);
-    let source = include_str!("swift_kernel/SMA.swift.template")
-        .replace("@REVISION@", &revision)
+    include_str!("swift_kernel/SMA.swift.template")
+        .replace("@REVISION@", revision)
         .replace("@IDENTIFIER@", &function.name)
         .replace("@GROUP@", &function.group)
         .replace("@NAME@", function.hint.as_deref().expect("function hint"))
@@ -60,6 +70,5 @@ fn main() {
         .replace("@LAG@", &lag.to_string())
         .replace("@STREAMING@", &function.streaming.to_string())
         .replace("@BATCH@", batch.trim_end())
-        .replace("@STEP@", step.trim_end());
-    print!("{source}");
+        .replace("@STEP@", step.trim_end())
 }
