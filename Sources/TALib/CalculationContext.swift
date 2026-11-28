@@ -33,6 +33,11 @@ public struct CalculationContext: Sendable {
         stabilizationSettings[function] ?? .none
     }
 
+    func resolvedAutomaticOffset(for function: UnstableFunction, offset: Int) -> Int {
+        resolvedStabilization(for: function, precision4: offset, precision8: offset)
+            - resolvedStabilization(for: function, precision4: 0, precision8: 0)
+    }
+
     func resolvedStabilization(
         for function: UnstableFunction, precision4: @autoclosure () -> Int, precision8: @autoclosure () -> Int
     ) -> Int {

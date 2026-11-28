@@ -29,6 +29,13 @@ public enum ParameterBounds: Equatable, Sendable {
 public struct SeriesMetadata: Equatable, Sendable {
     public let name: String
     public let kind: NumericKind
+    public let supportsDisplayShift: Bool
+
+    init(name: String, kind: NumericKind, supportsDisplayShift: Bool = false) {
+        self.name = name
+        self.kind = kind
+        self.supportsDisplayShift = supportsDisplayShift
+    }
 }
 
 public struct ParameterMetadata: Equatable, Sendable {

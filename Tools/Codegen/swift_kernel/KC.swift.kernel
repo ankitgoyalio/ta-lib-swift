@@ -1,0 +1,61 @@
+// Pinned KC seeds the typical-price EMA and ATR just far enough before the
+// common first channel value to satisfy each child's own lookback.
+struct KCKernel: Sendable {
+    private var average: EMAKernel
+    private var rangeAverage: AverageTrueRangeState
+    private let emaLookback: Int
+    private let atrLookback: Int
+    private let multiplier: Double
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInATRPeriod: Int, optInNbDev: Double) {
+        average = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+        rangeAverage = AverageTrueRangeState(period: optInATRPeriod)
+        emaLookback = context.resolvedEMALookback(optInTimePeriod)
+        atrLookback = context.resolvedATRLookback(optInATRPeriod)
+        multiplier = optInNbDev
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInTimePeriod: Int, optInATRPeriod: Int, optInNbDev: Double, range: ClosedRange<Int>
+    ) -> KCBatchValues {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod,
+                          optInATRPeriod: optInATRPeriod, optInNbDev: optInNbDev)
+        let seed = range.lowerBound - max(kernel.emaLookback, kernel.atrLookback)
+        var upper: [Double] = []
+        var middle: [Double] = []
+        var lower: [Double] = []
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index],
+                                         inClose: inClose[index], index: index - seed) {
+                upper.append(value.realUpperBand)
+                middle.append(value.realMiddleBand)
+                lower.append(value.realLowerBand)
+            }
+        }
+        return KCBatchValues(realUpperBand: upper, realMiddleBand: middle, realLowerBand: lower)
+    }
+
+    private func bands(middle: Double, averageRange: Double) -> KCValue {
+        let width = averageRange * multiplier
+        return KCValue(realUpperBand: middle + width, realMiddleBand: middle, realLowerBand: middle - width)
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> KCValue {
+        let price = ((inHigh + inLow) + inClose) / 3
+        let emaIndex = index - max(0, atrLookback - emaLookback)
+        return bands(middle: average.peek(inReal: price, index: emaIndex),
+                     averageRange: rangeAverage.peek(high: inHigh, low: inLow))
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> KCValue? {
+        let atrIndex = index - max(0, emaLookback - atrLookback)
+        let emaIndex = index - max(0, atrLookback - emaLookback)
+        let atr = atrIndex >= 0
+            ? rangeAverage.update(high: inHigh, low: inLow, close: inClose, index: atrIndex) : nil
+        let price = ((inHigh + inLow) + inClose) / 3
+        let ema = emaIndex >= 0 ? average.update(inReal: price, index: emaIndex) : nil
+        guard atrIndex >= atrLookback, let atr, let ema else { return nil }
+        return bands(middle: ema, averageRange: atr)
+    }
+}

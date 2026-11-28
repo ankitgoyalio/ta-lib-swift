@@ -1,0 +1,24 @@
+// Batch uses the block-scan body. The Stream alternate carries extrema indices.
+struct MIDPOINTKernel: Sendable {
+    private var extrema: RollingExtrema
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        extrema = RollingExtrema(period: optInTimePeriod, minimum: true, maximum: true, newestOnRescan: false)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        PriceExtrema.midpointBatch(high: inReal, low: inReal, period: optInTimePeriod, range: range)
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        let bounds = extrema.peek(inReal, index: index)
+        return (bounds.max!.value + bounds.min!.value) / 2
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        guard let bounds = extrema.update(inReal, index: index) else { return nil }
+        return (bounds.max!.value + bounds.min!.value) / 2
+    }
+}

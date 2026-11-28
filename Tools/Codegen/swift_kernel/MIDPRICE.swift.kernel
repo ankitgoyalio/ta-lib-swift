@@ -1,0 +1,23 @@
+// Batch uses the block scan; the Stream alternate carries extrema indices.
+struct MIDPRICEKernel: Sendable {
+    private var extrema: PriceExtrema
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        extrema = PriceExtrema(period: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        PriceExtrema.midpointBatch(high: inHigh, low: inLow, period: optInTimePeriod, range: range)
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> Double {
+        extrema.peek(high: inHigh, low: inLow, index: index).midpoint
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> Double? {
+        extrema.update(high: inHigh, low: inLow, index: index)?.midpoint
+    }
+}

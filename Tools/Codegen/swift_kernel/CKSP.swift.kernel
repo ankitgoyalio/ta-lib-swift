@@ -1,0 +1,62 @@
+// The pinned Loop builds the first stop after ATR stabilization and then
+// feeds the two stop windows. Both stages use the prefix/suffix block scan.
+struct CKSPKernel: Sendable {
+    private let firstStop: Int
+    private let extremaStart: Int
+    private let lookback: Int
+    private let multiplier: Double
+    private var average: AverageTrueRangeState
+    private var prices: BlockPriceExtrema
+    private var stops: BlockPriceExtrema
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInMultiplier: Double, optInStopPeriod: Int) {
+        lookback = context.resolvedCKSPLookback(optInTimePeriod, optInMultiplier, optInStopPeriod)
+        firstStop = lookback - optInStopPeriod + 1
+        extremaStart = firstStop - optInTimePeriod + 1
+        multiplier = optInMultiplier
+        average = AverageTrueRangeState(period: optInTimePeriod)
+        prices = BlockPriceExtrema(period: optInTimePeriod, ties: .prefix, firstWindowUsesSuffix: true)
+        stops = BlockPriceExtrema(period: optInStopPeriod, ties: .prefix)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInTimePeriod: Int, optInMultiplier: Double, optInStopPeriod: Int,
+        range: ClosedRange<Int>
+    ) -> CKSPBatchValues {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod,
+                          optInMultiplier: optInMultiplier, optInStopPeriod: optInStopPeriod)
+        let seed = range.lowerBound - kernel.lookback
+        var highStops: [Double] = []
+        var lowStops: [Double] = []
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index],
+                                         inClose: inClose[index], index: index - seed) {
+                highStops.append(value.highStop)
+                lowStops.append(value.lowStop)
+            }
+        }
+        return CKSPBatchValues(highStop: highStops, lowStop: lowStops)
+    }
+
+    private func firstStops(_ bounds: PriceExtrema.Bounds, averageRange: Double) -> PriceExtrema.Bounds {
+        let width = multiplier * averageRange
+        return PriceExtrema.Bounds(high: bounds.high - width, low: bounds.low + width)
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> CKSPValue {
+        let bounds = prices.peek(PriceExtrema.Bounds(high: inHigh, low: inLow))
+        let raw = firstStops(bounds, averageRange: average.peek(high: inHigh, low: inLow))
+        let value = stops.peek(raw)
+        return CKSPValue(highStop: value.high, lowStop: value.low)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> CKSPValue? {
+        let atr = average.update(high: inHigh, low: inLow, close: inClose, index: index)
+        guard index >= extremaStart else { return nil }
+        let bounds = prices.update(PriceExtrema.Bounds(high: inHigh, low: inLow))
+        guard index >= firstStop, let bounds, let atr else { return nil }
+        guard let value = stops.update(firstStops(bounds, averageRange: atr)) else { return nil }
+        return CKSPValue(highStop: value.high, lowStop: value.low)
+    }
+}

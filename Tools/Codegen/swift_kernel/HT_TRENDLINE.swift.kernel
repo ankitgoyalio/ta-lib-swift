@@ -1,0 +1,23 @@
+// The pinned Loop feeds raw prices into the trendline and skips 34 WMA
+// steps after the three-bar seed before running the Hilbert transform.
+struct HT_TRENDLINEKernel: CycleKernel {
+    let lookback: Int
+    private var transform = HilbertTransform(firstTransformIndex: 37)
+    private var trendline = HilbertTrendline()
+
+    init(context: CalculationContext) {
+        lookback = context.resolvedHT_TRENDLINELookback()
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], range: ClosedRange<Int>) -> [Double] {
+        var kernel = Self(context: context)
+        return kernel.replay(inReal, range: range)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        trendline.push(price: inReal)
+        guard let sample = transform.update(price: inReal, index: index) else { return nil }
+        let value = trendline.update(period: sample.roundedPeriod)
+        return index >= lookback ? value : nil
+    }
+}

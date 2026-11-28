@@ -86,7 +86,7 @@ impl Signature {
                 _ => return Err(format!("unsupported parameter domain for {}", option.param_name)),
             };
             let suffix = option.param_name.strip_prefix("optIn").unwrap_or(&option.param_name);
-            let label = if suffix == "TimePeriod" { "period".into() } else if suffix == "MAType" { "maType".into() } else if suffix == "CMOPeriod" { "cmoPeriod".into() } else { lower_first(suffix) };
+            let label = if suffix == "TimePeriod" { "period".into() } else if suffix == "ATRPeriod" { "atrPeriod".into() } else if suffix == "MAType" { "maType".into() } else if suffix == "CMOPeriod" { "cmoPeriod".into() } else { lower_first(suffix) };
             options.push(OptionParameter {
                 name: option.param_name.clone(), label, display_name: option.display_name.clone(),
                 kind, ty, default, bounds, default_case,
@@ -166,9 +166,6 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
         Some(LookbackExpr::Code(body)) => crate::swift_lookback::body(body, "        ", helpers)?,
         _ => return Err("unsupported Lookback declaration".into()),
     };
-    if function.has_display_shift() {
-        return Err("per-output Display Shift lowering is unavailable".into());
-    }
 
     writeln!(source, "extension CalculationContext {{\n    public func {method}Lookback({options}){throws} -> Int {{").unwrap();
     for p in &sig.options {
@@ -181,15 +178,29 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     if name == "MAVP" {
         source.push_str("        guard optInMinPeriod <= optInMaxPeriod else {\n            throw CalculationError.invalidParameter(name: \"optInMinPeriod\")\n        }\n");
     }
+    if name == "FRAMA" {
+        source.push_str("        guard optInTimePeriod.isMultiple(of: 2) else {\n            throw CalculationError.invalidParameter(name: \"optInTimePeriod\")\n        }\n");
+    }
     let positional = joined(sig.options.iter().map(OptionParameter::resolved_arg));
     let resolved_parameters = joined(sig.options.iter().map(|p| format!("_ {}: {}", p.name, p.ty)));
     writeln!(source, "        return {resolved_lookback}({positional})\n    }}\n").unwrap();
     writeln!(source, "    func {resolved_lookback}({resolved_parameters}) -> Int {{\n{lookback}    }}\n").unwrap();
-    writeln!(source, "    public func {method}DisplayShift({options}){throws} -> Int {{").unwrap();
+    let shift_options = if function.has_display_shift() {
+        let separator = if options.is_empty() { "" } else { ", " };
+        format!("outputIndex outputIdx: Int = 0{separator}{options}")
+    } else { options.clone() };
+    let shift_throws = if function.has_display_shift() { " throws" } else { throws };
+    writeln!(source, "    public func {method}DisplayShift({shift_options}){shift_throws} -> Int {{").unwrap();
     if !options.is_empty() {
         writeln!(source, "        _ = try {method}Lookback({options_call})").unwrap();
     }
-    writeln!(source, "        return 0\n    }}\n").unwrap();
+    if let Some(body) = &function.display_shift {
+        writeln!(source, "        guard (0..<{}).contains(outputIdx) else {{\n            throw CalculationError.invalidOutput(name: String(outputIdx))\n        }}", sig.outputs.len()).unwrap();
+        source.push_str(&crate::swift_lookback::body(body, "        ", helpers)?);
+    } else {
+        source.push_str("        return 0\n");
+    }
+    source.push_str("    }\n\n");
 
     let empty = if sig.outputs.len() == 1 { "[]".into() } else {
         format!("{batch}({})", joined(sig.outputs.iter().map(|o| format!("{}: []", o.label))))
@@ -202,7 +213,8 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     writeln!(source, "    public func {swift_method}(\n        {}{public_options}range: ClosedRange<Int>? = nil\n    ) throws -> BatchResult<{batch}> {{", signature_inputs(false)).unwrap();
     writeln!(source, "        let lookback = {check}{method}Lookback({options_call})\n        let range = {}", range_check("range")).unwrap();
     source.push_str(&finite_checks);
-    writeln!(source, "        guard let range, range.upperBound >= lookback else {{\n            return BatchResult(outputOffset: nil, values: {empty})\n        }}\n        let start = Swift.max(lookback, range.lowerBound)\n        let values = {kernel}.batch(context: self, {kernel_batch_inputs}{kernel_options}range: start...range.upperBound)\n        return BatchResult(outputOffset: start, values: values)\n    }}\n").unwrap();
+    let requested_start = if name == "BBANDS" { "requestedStart: range.lowerBound, " } else { "" };
+    writeln!(source, "        guard let range, range.upperBound >= lookback else {{\n            return BatchResult(outputOffset: nil, values: {empty})\n        }}\n        let start = Swift.max(lookback, range.lowerBound)\n        let values = {kernel}.batch(context: self, {kernel_batch_inputs}{kernel_options}{requested_start}range: start...range.upperBound)\n        return BatchResult(outputOffset: start, values: values)\n    }}\n").unwrap();
 
     let history_signature = format!("{}{public_options}", signature_inputs(true));
     let history_signature = history_signature.trim_end_matches(", ");
@@ -236,8 +248,12 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     writeln!(source, "extension FunctionDefinition {{\n    static let {swift_method} = FunctionDefinition(\n        metadata: FunctionMetadata(\n            identifier: {name:?}, group: {:?}, name: {:?},", function.group, row.hint).unwrap();
     for (label, fields) in [("inputs", &sig.inputs), ("outputs", &sig.outputs)] {
         writeln!(source, "            {label}: [").unwrap();
-        for field in fields {
-            writeln!(source, "                SeriesMetadata(name: {:?}, kind: .{}),", field.name, field.kind).unwrap();
+        for (index, field) in fields.iter().enumerate() {
+            let display_shift = if label == "outputs" &&
+                function.outputs[index].flags.iter().any(|flag| flag == "display_shift") {
+                ", supportsDisplayShift: true"
+            } else { "" };
+            writeln!(source, "                SeriesMetadata(name: {:?}, kind: .{}{display_shift}),", field.name, field.kind).unwrap();
         }
         writeln!(source, "            ],").unwrap();
         if label == "inputs" {

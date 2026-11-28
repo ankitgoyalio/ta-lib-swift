@@ -21,8 +21,9 @@ impl Registration {
         let signature = Signature::new(row).unwrap_or_else(|error| panic!("{}: {error}", row.name));
         let unstable = match row.name.as_str() {
             "ADXR" => Some("TA_FUNC_UNST_ADX"),
+            "CKSP" | "SUPERTREND" => Some("TA_FUNC_UNST_ATR"),
             "DEMA" | "TEMA" | "ZLEMA" => Some("TA_FUNC_UNST_EMA"),
-            "MA" | "MAVP" => Some("TA_FUNC_UNST_ALL"),
+            "BBANDS" | "KC" | "MA" | "MAVP" => Some("TA_FUNC_UNST_ALL"),
             _ => row.unst.as_ref().map(|unst| unst.c_name.as_str()),
         };
         self.swift(function, &signature, unstable);
@@ -45,6 +46,8 @@ impl Registration {
         let method = name.to_lowercase();
         let lane = if function.flags.iter().any(|flag| flag == "uses_transcendental") { "transcendental" } else { "exact" };
         let unstable = match unstable {
+            Some("TA_FUNC_UNST_ALL") if name == "KC" =>
+                "        additionalUnstableFunctions: [.ema, .atr],\n".into(),
             Some("TA_FUNC_UNST_ALL") =>
                 "        additionalUnstableFunctions: [.ema, .kama, .mama, .rma, .t3, .vidya],\n".into(),
             Some(id) => format!(
@@ -149,18 +152,18 @@ impl Registration {
         let option_args = if opts.is_empty() { String::new() } else { format!(", {opts}") };
         let result_vars = |prefix| joined(sig.outputs.iter().map(|o| format!("&{prefix}{}", o.name)));
         let values = joined(sig.outputs.iter().map(|o| format!("fill{}", o.name)));
-        let checks_enum = sig.options.iter().any(|option| option.default_case.is_some());
+        let checks_options = name == "FRAMA" || sig.options.iter().any(|option| option.default_case.is_some());
         writeln!(c, "    int lookback = TA_{name}_Lookback({opts});").unwrap();
         let warmup_validation = "    REQUIRE(lookback >= 0);\n    int warmup = lookback + 1 + extra;\n    if (warmup >= count) {\n        printf(\"short %d\\n\", lookback);\n        return EXIT_SUCCESS;\n    }";
-        if !checks_enum { writeln!(c, "{warmup_validation}").unwrap(); }
+        if !checks_options { writeln!(c, "{warmup_validation}").unwrap(); }
         for o in &sig.outputs {
             let ty = if o.kind == "integer" { "int" } else { "double" };
             writeln!(c, "    {ty} fill{}[count], current{}, forming{};", o.name, o.name, o.name).unwrap();
         }
         writeln!(c, "    int begin, produced;\n    TA_{name}_Stream *stream, *filled;").unwrap();
-        if checks_enum {
-            // The pinned driver includes an out-of-list selector. Confirm
-            // BAD_PARAM at all three C boundaries before accepting rejection.
+        if checks_options {
+            // Discrete selectors and FRAMA's even-period requirement can
+            // make otherwise in-range options invalid at all three C boundaries.
             writeln!(c, "    if (lookback < 0) {{\n        REQUIRE(TA_{name}(0, count - 1, {arrays}{option_args}, &begin, &produced, {values}) == TA_BAD_PARAM);\n        REQUIRE(TA_{name}_Open(&stream, {arrays}, count{option_args}, {}) == TA_BAD_PARAM && !stream);\n        REQUIRE(TA_{name}_OpenAndFill(&filled, {arrays}, count{option_args}, &begin, &produced, {values}) == TA_BAD_PARAM && !filled);\n        puts(\"invalid parameters\");\n        return EXIT_SUCCESS;\n    }}", result_vars("current")).unwrap();
             writeln!(c, "{warmup_validation}").unwrap();
         }

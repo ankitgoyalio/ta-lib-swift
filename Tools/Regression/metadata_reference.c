@@ -81,8 +81,9 @@ int print_metadata(const char *name)
     for (unsigned i = 0; i < info->nbOutput; ++i) {
         const TA_OutputParameterInfo *output;
         CHECK(TA_GetOutputParameterInfo(handle, i, &output));
-        printf("output\t%s\t%s\n",
-               output->type == TA_Output_Integer ? "integer" : "real", output->paramName);
+        printf("output\t%s\t%s\t%d\n",
+               output->type == TA_Output_Integer ? "integer" : "real", output->paramName,
+               (output->flags & TA_OUT_DISPLAY_SHIFT) != 0);
     }
     CHECK(TA_Shutdown());
     return EXIT_SUCCESS;

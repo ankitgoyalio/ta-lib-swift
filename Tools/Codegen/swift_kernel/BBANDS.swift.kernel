@@ -1,0 +1,62 @@
+// Pinned Batch feeds MA from the caller's requested start and aligns it to
+// STDDEV's first result. Stream seeds STDDEV relative to the MA's first output.
+struct BBANDSKernel: Sendable {
+    private var average: MAKernel
+    private var deviation: STDDEVKernel
+    private let deviationSeed: Int
+    private let upper: Double
+    private let lower: Double
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInNbDevUp: Double,
+         optInNbDevDn: Double, optInMAType: MovingAverageType) {
+        average = MAKernel(context: context, optInTimePeriod: optInTimePeriod, optInMAType: optInMAType)
+        deviation = STDDEVKernel(context: context, optInTimePeriod: optInTimePeriod, optInNbDev: 1)
+        let averageLookback = context.resolvedMALookback(optInTimePeriod, optInMAType)
+        deviationSeed = max(0, averageLookback - (optInTimePeriod - 1))
+        upper = optInNbDevUp
+        lower = optInNbDevDn
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        optInNbDevUp: Double, optInNbDevDn: Double, optInMAType: MovingAverageType,
+        requestedStart: Int, range: ClosedRange<Int>
+    ) -> BBANDSBatchValues {
+        let averageStart = max(requestedStart, context.resolvedMALookback(optInTimePeriod, optInMAType))
+        let averages = MAKernel.batch(
+            context: context, inReal: inReal, optInTimePeriod: optInTimePeriod, optInMAType: optInMAType,
+            range: averageStart...range.upperBound
+        )
+        let deviations = STDDEVKernel.batch(
+            context: context, inReal: inReal, optInTimePeriod: optInTimePeriod, optInNbDev: 1, range: range
+        )
+        let middle = Array(averages.suffix(range.count))
+        let bands = zip(middle, deviations).map {
+            combine($0, deviation: $1, upper: optInNbDevUp, lower: optInNbDevDn)
+        }
+        return BBANDSBatchValues(
+            realUpperBand: bands.map(\.realUpperBand), realMiddleBand: middle,
+            realLowerBand: bands.map(\.realLowerBand)
+        )
+    }
+
+    static func combine(_ middle: Double, deviation: Double, upper: Double, lower: Double) -> BBANDSValue {
+        let width = deviation * upper
+        let upperBand = upper == lower ? middle + width : middle.addingProduct(deviation, upper)
+        let lowerBand = middle - (upper == lower ? width : deviation * lower)
+        return BBANDSValue(realUpperBand: upperBand, realMiddleBand: middle, realLowerBand: lowerBand)
+    }
+
+    func peek(inReal: Double, index: Int) -> BBANDSValue {
+        Self.combine(average.peek(inReal: inReal, index: index),
+                     deviation: deviation.peek(inReal: inReal, index: index - deviationSeed), upper: upper, lower: lower)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> BBANDSValue? {
+        let middle = average.update(inReal: inReal, index: index)
+        let width = index >= deviationSeed
+            ? deviation.update(inReal: inReal, index: index - deviationSeed) : nil
+        guard let middle, let width else { return nil }
+        return Self.combine(middle, deviation: width, upper: upper, lower: lower)
+    }
+}

@@ -1,0 +1,69 @@
+// The pinned Loop divides two independently rounded SMA outputs. An entirely
+// zero-volume window resets both sums, and period one passes price through.
+struct VWMAKernel: Sendable {
+    private struct Bar: Sendable {
+        let weightedPrice: Double
+        let volume: Double
+
+        var isZero: Int { volume == 0 ? 1 : 0 }
+    }
+
+    private let period: Int
+    private var bars: RollingWindow<Bar>
+    private var weightedTotal = 0.0
+    private var volumeTotal = 0.0
+    private var zeroCount = 0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        bars = RollingWindow(capacity: optInTimePeriod - 1)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], inVolume: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var output: [Double] = []
+        output.reserveCapacity(range.count)
+        for index in (range.lowerBound - optInTimePeriod + 1)...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], inVolume: inVolume[index], index: index) {
+                output.append(value)
+            }
+        }
+        return output
+    }
+
+    private func totals(adding bar: Bar) -> (weighted: Double, volume: Double) {
+        if zeroCount + bar.isZero >= period { return (0, 0) }
+        return (weightedTotal + bar.weightedPrice, volumeTotal + bar.volume)
+    }
+
+    private func ratio(weighted: Double, volume: Double) -> Double {
+        (weighted / Double(period)) / (volume / Double(period))
+    }
+
+    func peek(inReal: Double, inVolume: Double, index: Int) -> Double {
+        if period == 1 { return inReal }
+        let totals = totals(adding: Bar(weightedPrice: inReal * inVolume, volume: inVolume))
+        return ratio(weighted: totals.weighted, volume: totals.volume)
+    }
+
+    mutating func update(inReal: Double, inVolume: Double, index: Int) -> Double? {
+        if period == 1 { return inReal }
+        let bar = Bar(weightedPrice: inReal * inVolume, volume: inVolume)
+        let totals = totals(adding: bar)
+        let isReady = bars.count == bars.capacity
+        weightedTotal = totals.weighted
+        volumeTotal = totals.volume
+        zeroCount += bar.isZero
+        if isReady {
+            let leaving = bars[0]
+            weightedTotal -= leaving.weightedPrice
+            volumeTotal -= leaving.volume
+            zeroCount -= leaving.isZero
+        }
+        bars.append(bar)
+        return isReady ? ratio(weighted: totals.weighted, volume: totals.volume) : nil
+    }
+}

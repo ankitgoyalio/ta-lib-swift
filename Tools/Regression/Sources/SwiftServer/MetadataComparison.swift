@@ -23,7 +23,7 @@ func verifyCatalogMetadata(_ identifier: String) throws -> [String: Any] {
             throw ServerError.malformed
         }
     }
-    actual += metadata.outputs.map { line(["output", $0.kind.rawValue, $0.name]) }
+    actual += metadata.outputs.map { line(["output", $0.kind.rawValue, $0.name, $0.supportsDisplayShift ? "1" : "0"]) }
     guard expected == actual else {
         return ["retCode": 2, "identifier": identifier, "reference": expected, "swift": actual]
     }
