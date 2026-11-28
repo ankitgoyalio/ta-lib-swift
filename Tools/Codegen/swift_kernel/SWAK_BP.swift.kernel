@@ -1,0 +1,32 @@
+// The pinned Loop seeds the two input delays identically so the first
+// band-pass output of a constant input is zero.
+struct SWAK_BPKernel: CycleKernel {
+    let lookback: Int
+    private var filter: TwoPoleFilter
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInDelta: Double) {
+        lookback = context.resolvedSWAK_BPLookback(optInTimePeriod, optInDelta)
+        let center = 2 * Double.pi / Double(optInTimePeriod)
+        let bandwidth = 4 * Double.pi * optInDelta / Double(optInTimePeriod)
+        let poleProduct = (1 - sin(bandwidth)) / cos(bandwidth)
+        filter = TwoPoleFilter(
+            inputGain: (1 - poleProduct) / 2, firstFeedback: cos(center) * (1 + poleProduct),
+            secondFeedback: -poleProduct, passesConstant: false
+        )
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        optInDelta: Double, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInDelta: optInDelta)
+        return kernel.replay(inReal, range: range)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let output = filter.update(inReal, index: index) { newest, _, older in
+            newest - older
+        }
+        return index >= lookback ? output : nil
+    }
+}

@@ -1,0 +1,31 @@
+// The pinned Loop derives both waves from one phase at each output index.
+struct HT_SINEKernel: CycleKernel {
+    let lookback: Int
+    private var transform = HilbertTransform(firstTransformIndex: 37)
+    private var phase = DominantCyclePhase()
+
+    init(context: CalculationContext) {
+        lookback = context.resolvedHT_SINELookback()
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], range: ClosedRange<Int>) -> HT_SINEBatchValues {
+        var kernel = Self(context: context)
+        var sine: [Double] = []
+        var leadSine: [Double] = []
+        sine.reserveCapacity(range.count)
+        leadSine.reserveCapacity(range.count)
+        kernel.replay(inReal, range: range) {
+            sine.append($0.sine)
+            leadSine.append($0.leadSine)
+        }
+        return HT_SINEBatchValues(sine: sine, leadSine: leadSine)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> HT_SINEValue? {
+        guard let sample = transform.update(price: inReal, index: index) else { return nil }
+        let angle = phase.update(sample)
+        guard index >= lookback else { return nil }
+        let waves = DominantCyclePhase.sinePair(phase: angle)
+        return HT_SINEValue(sine: waves.sine, leadSine: waves.leadSine)
+    }
+}
