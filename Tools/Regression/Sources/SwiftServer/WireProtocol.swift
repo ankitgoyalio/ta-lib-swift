@@ -11,6 +11,11 @@ struct Parameters: Decodable {
     var startIdx: Int?
     var endIdx: Int?
     var inReal: HexSeries?
+    var inOpen: HexSeries?
+    var inHigh: HexSeries?
+    var inLow: HexSeries?
+    var inClose: HexSeries?
+    var candleLegs: Int?
     var optInTimePeriod: Int?
     var gen_shape: Int?
     var gen_seed: Int?

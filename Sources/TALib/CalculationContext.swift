@@ -2,5 +2,13 @@
 public struct CalculationContext: Sendable {
     public static let `default` = CalculationContext()
 
-    public init() {}
+    public let candleSettings: CandleSettings
+
+    public init() {
+        self.init(candleSettings: CandleSettings())
+    }
+
+    public init(candleSettings: CandleSettings) {
+        self.candleSettings = candleSettings
+    }
 }

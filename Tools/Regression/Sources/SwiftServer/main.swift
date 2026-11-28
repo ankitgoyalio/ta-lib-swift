@@ -28,7 +28,12 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         return ["retCode": keys.contains(params.key ?? "") ? 0 : 2, "value": 0]
     case "TA_SMA":
         return try batch(params)
+    case "TA_CDLDOJI":
+        return try batchCDLDOJI(params)
     case "abstract_get_lookback":
+        if params.funcName == "CDLDOJI" {
+            return ["retCode": 0, "lookback": context.cdldojiLookback()]
+        }
         guard params.funcName == "SMA" else { throw ServerError.unsupported }
         let period = try smaPeriod(params)
         do { return ["retCode": 0, "lookback": try context.smaLookback(period: period)] }
@@ -36,6 +41,7 @@ func dispatch(_ request: Request) throws -> [String: Any] {
     case "fuzz_in_hash":
         return ["in_hash": try runReference(["hash"] + params.corpusArguments()).first ?? ""]
     case "stream_verify":
+        if params.funcName == "TA_CDLDOJI" { return try verifyCDLDOJI(params) }
         guard params.funcName == "TA_SMA" else { return ["error": "not_streamable"] }
         return try verifySMA(params)
     default:

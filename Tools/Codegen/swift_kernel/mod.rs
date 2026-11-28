@@ -1,5 +1,7 @@
+pub mod cdldoji;
+
 use std::fmt::Write;
-use ta_codegen_lib::ir::{BinOp, Expr, FuncDef, Statement, VarType};
+use ta_codegen_lib::ir::{BinOp, Expr, FuncDef, ParamType, Statement, VarType};
 use ta_codegen_lib::streaming::StreamModel;
 
 pub fn batch(function: &FuncDef, model: &StreamModel<'_>, state: &str) -> String {
@@ -14,13 +16,19 @@ pub fn batch(function: &FuncDef, model: &StreamModel<'_>, state: &str) -> String
             render(&mut source, statement, model, None, 1);
         }
     }
-    assert!(started, "SMA running state was never initialized");
+    assert!(started, "running state was never initialized");
     writeln!(source, "    return {state}").unwrap();
     source
 }
 
 pub fn step(model: &StreamModel<'_>, state: &str, trailing: &str) -> String {
-    let mut source = format!("    var {state} = total\n    var output: Double\n");
+    let [output] = model.func.outputs.as_slice() else { panic!("expected one stream output") };
+    let output_type = match output.param_type {
+        ParamType::Integer => "Int",
+        ParamType::Real => "Double",
+        ref unsupported => panic!("unsupported stream output: {unsupported:?}"),
+    };
+    let mut source = format!("    var {state} = total\n    var output: {output_type}\n");
     for (name, kind) in &model.temps {
         writeln!(source, "    var {name}: {}", swift_type(kind)).unwrap();
     }
@@ -74,6 +82,11 @@ fn render(
             }
             writeln!(source, "{indent}{target_text} = {}", expr(value)).unwrap();
         }
+        Statement::DoWhile { condition, body } => {
+            writeln!(source, "{indent}repeat {{").unwrap();
+            block(body, source);
+            writeln!(source, "{indent}}} while {}", expr(condition)).unwrap();
+        }
         Statement::While { condition, body } => {
             writeln!(source, "{indent}while {} {{", expr(condition)).unwrap();
             block(body, source);
@@ -96,18 +109,21 @@ fn expression(value: &Expr, model: &StreamModel<'_>, trailing: Option<&str>) -> 
     let expr = |value: &Expr| expression(value, model, trailing);
     match value {
         Expr::Var(name) => name.clone(),
+        Expr::FuncCall(name, args) => cdldoji::candle_expression(name, args, expr),
         Expr::IntLiteral(value) => value.to_string(),
         Expr::Literal(value) => format!("{value:?}"),
-        Expr::ArrayAccess(name, index) => {
+        Expr::ArrayAccess(input, index) => {
             if let Some(trailing) = trailing {
-                assert!(model.bar_inputs.contains(name));
                 match index.as_ref() {
-                    Expr::Var(name) if name == &model.cursor => "incoming".into(),
-                    Expr::Var(name) if name == trailing => "outgoing".into(),
-                    _ => panic!("unsupported Swift stream index: {index:?}"),
+                    Expr::Var(name) if name == &model.cursor && model.bar_inputs.contains(input) => {
+                        if model.bar_inputs.len() == 1 { "incoming".into() } else { input.clone() }
+                    }
+                    Expr::Var(name) if name == trailing && model.rings().iter().any(|ring|
+                        ring.var == trailing && ring.arrays.contains(input)) => "outgoing".into(),
+                    _ => panic!("unsupported Swift stream access: {value:?}"),
                 }
             } else {
-                format!("{name}[{}]", expr(index))
+                format!("{input}[{}]", expr(index))
             }
         }
         Expr::BinOp(left, op, right) => format!("({} {} {})", expr(left), binary(op), expr(right)),

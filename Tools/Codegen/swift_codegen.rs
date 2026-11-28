@@ -11,6 +11,10 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let inputs = args.next().expect("path to upstream ta_codegen/input");
     let revision = args.next().expect("upstream revision");
+    if args.next().as_deref() == Some("CDLDOJI") {
+        print!("{}", swift_kernel::cdldoji::emit(Path::new(&inputs), &revision));
+        return;
+    }
     let path = Path::new(&inputs).join("sma");
 
     let mut function = yaml::parse_yaml(&path.join("sma.yaml"));

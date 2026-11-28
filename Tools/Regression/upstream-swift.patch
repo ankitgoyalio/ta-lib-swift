@@ -4,30 +4,54 @@
 +static const char *const argv_swift[] = {"./ta_codegen_serve_swift", NULL};
 @@ -72,0 +74 @@
 +    {"swift",  "Swift",        argv_swift},
-@@ -2692 +2694 @@
+@@ -2512,0 +2515,14 @@
++static int swift_function_matches(const char *name, const char *entry)
++{
++    return strcmp(name, entry) == 0;
++}
++
++static int codegen_function_matches(const ForEachFuncContext *ctx, const char *name)
++{
++    /* A Swift slice selects a canonical identifier. The upstream substring
++     * filter would also match unsupported functions such as CDLDOJISTAR. */
++    if( strcmp(ctx->lang->name, "swift") == 0 )
++        return filterMatches(ctx->functionFilter, name, swift_function_matches);
++    return filterMatchesName(ctx->functionFilter, name);
++}
++
+@@ -2522 +2538 @@
+-    if( !filterMatchesName(ctx->functionFilter, funcInfo->name) )
++    if( !codegen_function_matches(ctx, funcInfo->name) )
+@@ -2692 +2708 @@
 -    if( strcmp(ctx->lang->name, "rust") != 0 )
 +    if( strcmp(ctx->lang->name, "rust") != 0 && strcmp(ctx->lang->name, "swift") != 0 )
-@@ -2694 +2696,2 @@
+@@ -2694 +2710,2 @@
 -    if( params.codegenError == TA_TEST_PASS && strcmp(ctx->lang->name, "rust") != 0 )
 +    if( params.codegenError == TA_TEST_PASS && strcmp(ctx->lang->name, "rust") != 0
 +        && strcmp(ctx->lang->name, "swift") != 0 )
-@@ -4382,0 +4386,3 @@
-+        /* The Swift prototype has one of these three input shapes. */
+@@ -3200 +3217 @@
+-    if( !filterMatchesName(ctx->functionFilter, funcInfo->name) )
++    if( !codegen_function_matches(ctx, funcInfo->name) )
+@@ -3786 +3803 @@
+-    if( !filterMatchesName(ctx->functionFilter, funcInfo->name) ) return;
++    if( !codegen_function_matches(ctx, funcInfo->name) ) return;
+@@ -4382,0 +4400,3 @@
++        /* Of these three input shapes, Swift implements SMA. */
 +        if( strcmp(lang->name, "swift") == 0 && strcmp(FUNCS[f], "TA_SMA") != 0 )
 +            continue;
-@@ -5021 +5027 @@
+@@ -5021 +5041 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5044 +5050 @@
+@@ -5044 +5064 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5056 +5062 @@
+@@ -5056 +5076 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5069 +5075 @@
+@@ -5069 +5089 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5451,0 +5458,11 @@
+@@ -5451,0 +5472,11 @@
 +
 +    if( strcmp(lang->name, "swift") == 0 )
 +    {
@@ -39,15 +63,15 @@
 +        printf("  Swift streaming: %d bitwise replay legs; %lld bars peeked\n",
 +               ctx.streamLegs, ctx.streamPeekProbes);
 +    }
-@@ -10119,0 +10137,3 @@
+@@ -10119,0 +10151,3 @@
 +        /* Swift is opt-in while it ships a partial catalog. */
 +        if( strcmp(ALL_LANGUAGES[i].name, "swift") == 0 && languageFilter == NULL )
 +            continue;
-@@ -10336 +10356,3 @@
+@@ -10336 +10370,3 @@
 -                if( g_codegenCompared[li] > 0 && g_slackCalls[li] == 0 )
 +                /* Swift returns owned results and has no caller-provided buffers. */
 +                if( strcmp(ALL_LANGUAGES[li].name, "swift") != 0
 +                    && g_codegenCompared[li] > 0 && g_slackCalls[li] == 0 )
-@@ -10466 +10488 @@
+@@ -10466 +10502 @@
 -                   "Rust has no single-precision surface)\n", langsTested);
 +                   "no tested language has a single-precision surface)\n", langsTested);
