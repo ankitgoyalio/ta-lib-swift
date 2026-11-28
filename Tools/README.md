@@ -47,12 +47,9 @@ statements into Swift. The backend lowers SMA's rolling sum, EMA's
 recursive state with automatic stabilization, MACD's three EMA passes, and
 CDLDOJI's derived candle-range ring. It rejects unsupported IR.
 
-To extend the prototype, add a function emitter and template under
-`Tools/Codegen`. Keep generated functions in individual files under
-`Sources/TALib/Generated`. Typed methods extend `CalculationContext` and use
-`Validation` for common argument checks. Register each function's metadata and
-dynamic adapter in `FunctionCatalog`. Dynamic batch adapters call the typed
-method so both surfaces share validation and calculation.
+The prototype uses a function emitter and template under `Tools/Codegen` for
+each generated file. The [catalog generation plan](../docs/design/catalog-generation.md)
+defines the shared generation and registration path for the remaining slices.
 
 ## Compare with upstream
 
