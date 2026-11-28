@@ -1,5 +1,7 @@
 /* Development-only access to the pinned harness's corpus and C stream. */
+#include <inttypes.h>
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 
 #include "ta_libc.h"
@@ -19,9 +21,24 @@ int compare_macd(const double *input, int count, int fast, int slow, int signal,
 int compare_cdldoji(int count, double data[6][count], int warmup,
                     TA_RangeType range_type, int period, double factor);
 
+typedef struct {
+    const char *name;
+    int option_count;
+    int (*replay)(int count, double data[6][count], int extra, int unstable, char **options);
+} ReplayRegistration;
+
+static void print_real(double value)
+{
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    printf(" %016" PRIx64, bits);
+}
+
+#include "stream_registration.inc"
+
 int main(int argc, char **argv)
 {
-    REQUIRE(argc == 5 || argc == 7 || argc == 8 || argc == 9 || argc == 10);
+    REQUIRE(argc >= 5);
     int shape = atoi(argv[2]);
     int seed = atoi(argv[3]);
     int count = atoi(argv[4]);
@@ -29,6 +46,18 @@ int main(int argc, char **argv)
     double (*data)[count] = calloc(6, sizeof(*data));
     REQUIRE(data);
     fuzz_gen(shape, seed, count, data[0], data[1], data[2], data[3], data[4], data[5]);
+
+    for (size_t i = 0; i < sizeof(stream_registration) / sizeof(*stream_registration); ++i) {
+        const ReplayRegistration *entry = &stream_registration[i];
+        if (strcmp(argv[1], entry->name) == 0) {
+            REQUIRE(argc == 7 + entry->option_count);
+            CHECK(TA_Initialize());
+            int status = entry->replay(count, data, atoi(argv[5]), atoi(argv[6]), argv + 7);
+            CHECK(TA_Shutdown());
+            free(data);
+            return status;
+        }
+    }
 
     if (strcmp(argv[1], "hash") == 0) {
         unsigned long long hash = fuzz_hash_init();

@@ -1,8 +1,62 @@
 import Foundation
+import TALib
 
 struct Request: Decodable {
     let method: String
     let params: Parameters
+    let fields: WireFields
+
+    private enum CodingKeys: String, CodingKey { case method, params }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        method = try container.decode(String.self, forKey: .method)
+        params = try container.decode(Parameters.self, forKey: .params)
+        fields = try container.decode(WireFields.self, forKey: .params)
+    }
+}
+
+struct WireFields: Decodable {
+    private struct Field: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { return nil }
+    }
+
+    private let fields: KeyedDecodingContainer<Field>
+
+    init(from decoder: any Decoder) throws {
+        fields = try decoder.container(keyedBy: Field.self)
+    }
+
+    func integer(_ name: String, default fallback: Int) throws -> Int {
+        let value = try fields.decodeIfPresent(Int.self, forKey: Field(stringValue: name))
+        return value == Int(Int32.min) ? fallback : value ?? fallback
+    }
+
+    func real(_ name: String, default fallback: Double) throws -> Double {
+        let value = try fields.decodeIfPresent(Double.self, forKey: Field(stringValue: name))
+        return value == -4e37 ? fallback : value ?? fallback
+    }
+
+    func series(_ series: SeriesMetadata) throws -> NumericSeries {
+        let key = Field(stringValue: series.name)
+        switch series.kind {
+        case .real: return .real(try fields.decode(HexSeries.self, forKey: key).values)
+        case .integer: return .integer(try fields.decode([Int].self, forKey: key))
+        }
+    }
+
+    func parameters(_ metadata: FunctionMetadata) throws -> [String: ParameterValue] {
+        try Dictionary(uniqueKeysWithValues: metadata.parameters.map { parameter in
+            let name = parameter.name
+            switch parameter.defaultValue {
+            case let .integer(fallback): return (name, .integer(try integer(name, default: fallback)))
+            case let .real(fallback): return (name, .real(try real(name, default: fallback)))
+            }
+        })
+    }
 }
 
 struct Parameters: Decodable {
@@ -85,6 +139,7 @@ func runReference(_ arguments: [String]) throws -> [Substring] {
 enum ServerError: Error {
     case unsupported
     case malformed
+    case catalogMismatch(String)
     case referenceFailed
     case emaMismatch(String)
     case macdMismatch(String)

@@ -65,3 +65,12 @@ enum Validation {
         return value
     }
 }
+
+extension Validation {
+    static func real(_ value: Double, named name: String, in bounds: ClosedRange<Double>) throws -> Double {
+        guard value.isFinite, bounds.contains(value) else {
+            throw CalculationError.invalidParameter(name: name)
+        }
+        return value
+    }
+}

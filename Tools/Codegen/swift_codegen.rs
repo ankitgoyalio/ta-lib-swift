@@ -11,17 +11,19 @@ use ta_codegen_lib::ir::{BinOp, Expr, LookbackExpr, ParamType, Statement, VarTyp
 use ta_codegen_lib::parser::{c_source, yaml};
 use ta_codegen_lib::streaming;
 
+mod catalog;
+mod pointwise;
+mod regression;
+mod swift_api;
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let inputs = args.next().expect("path to upstream ta_codegen/input");
     let revision = args.next().expect("upstream revision");
-    match args.next().as_deref() {
-        Some("SMA") => print!("{}", generate_sma(Path::new(&inputs), &revision)),
-        Some("MACD") => print!("{}", macd::generate(Path::new(&inputs), &revision)),
-        Some("EMA") => print!("{}", ema::generate(Path::new(&inputs), &revision)),
-        Some("CDLDOJI") => print!("{}", swift_kernel::cdldoji::emit(Path::new(&inputs), &revision)),
-        _ => panic!("expected supported function identifier"),
-    }
+    let root = args.next().expect("path to Swift generator sources");
+    let output = args.next().expect("path to staged output directory");
+    let slice = args.next();
+    catalog::generate(Path::new(&inputs), Path::new(&root), Path::new(&output), &revision, slice.as_deref());
 }
 
 fn generate_sma(inputs: &Path, revision: &str) -> String {

@@ -2,7 +2,26 @@
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-upstream=$(CDPATH='' cd -- "${1:-$root/.build/upstream}" && pwd)
+checkout="$root/.build/upstream"
+case "${1:-}" in
+    ""|--*) ;;
+    *) checkout=$1; shift ;;
+esac
+slice=
+if [ "${1:-}" = --slice ]; then
+    slice=${2:?missing slice number}
+    shift 2
+fi
+if [ "$#" -ne 0 ]; then
+    printf 'Usage: %s [upstream checkout] [--slice issue]\n' "$0" >&2
+    exit 2
+fi
+functions=$(awk -v slice="$slice" 'slice == "" || $1 == slice { print $2 }' "$root/Tools/Regression/functions.txt")
+if [ -z "$functions" ]; then
+    printf 'No registered functions for slice %s\n' "$slice" >&2
+    exit 2
+fi
+upstream=$(CDPATH='' cd -- "$checkout" && pwd)
 revision=$(cat "$root/Tools/upstream-revision")
 if [ "$(git -C "$upstream" rev-parse HEAD)" != "$revision" ]; then
     printf 'Expected upstream TA-Lib at %s\n' "$revision" >&2
@@ -42,6 +61,6 @@ cc -O2 -ffp-contract=off -I "$staging/include" -I "$staging/src/tools/ta_regtest
     "$build/libta-lib.a" -o "$build/bin/ta_swift_reference"
 
 cd "$build/bin"
-for function in SMA EMA CDLDOJI MACD; do
+for function in $functions; do
     ./ta_regtest --codegen --language=swift --function="$function" --seed=42
 done
