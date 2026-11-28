@@ -7,9 +7,39 @@ public enum CandleRange: Equatable, Sendable {
 
 /// The immutable threshold settings for a candle measurement.
 public struct CandleSetting: Equatable, Sendable {
-    /// The pinned TA-Lib default for BodyDoji.
+    // TA_CANDLE_DEFAULT_SETTINGS in the pinned src/ta_common/ta_global.c.
+    public static let defaultBodyLong = CandleSetting(
+        validatedRange: .realBody, averagePeriod: 10, factor: 1
+    )
+    public static let defaultBodyVeryLong = CandleSetting(
+        validatedRange: .realBody, averagePeriod: 10, factor: 3
+    )
+    public static let defaultBodyShort = CandleSetting(
+        validatedRange: .realBody, averagePeriod: 10, factor: 1
+    )
     public static let defaultBodyDoji = CandleSetting(
         validatedRange: .highLow, averagePeriod: 10, factor: 0.1
+    )
+    public static let defaultShadowLong = CandleSetting(
+        validatedRange: .realBody, averagePeriod: 0, factor: 1
+    )
+    public static let defaultShadowVeryLong = CandleSetting(
+        validatedRange: .realBody, averagePeriod: 0, factor: 2
+    )
+    public static let defaultShadowShort = CandleSetting(
+        validatedRange: .shadows, averagePeriod: 10, factor: 1
+    )
+    public static let defaultShadowVeryShort = CandleSetting(
+        validatedRange: .highLow, averagePeriod: 10, factor: 0.1
+    )
+    public static let defaultNear = CandleSetting(
+        validatedRange: .highLow, averagePeriod: 5, factor: 0.2
+    )
+    public static let defaultFar = CandleSetting(
+        validatedRange: .highLow, averagePeriod: 5, factor: 0.6
+    )
+    public static let defaultEqual = CandleSetting(
+        validatedRange: .highLow, averagePeriod: 5, factor: 0.05
     )
 
     public let range: CandleRange
@@ -48,9 +78,45 @@ public struct CandleSetting: Equatable, Sendable {
 
 /// Candle measurements used by a calculation context.
 public struct CandleSettings: Equatable, Sendable {
+    public let bodyLong: CandleSetting
+    public let bodyVeryLong: CandleSetting
+    public let bodyShort: CandleSetting
     public let bodyDoji: CandleSetting
+    public let shadowLong: CandleSetting
+    public let shadowVeryLong: CandleSetting
+    public let shadowShort: CandleSetting
+    public let shadowVeryShort: CandleSetting
+    public let near: CandleSetting
+    public let far: CandleSetting
+    public let equal: CandleSetting
 
     public init(bodyDoji: CandleSetting = .defaultBodyDoji) {
+        self.init(bodyLong: .defaultBodyLong, bodyDoji: bodyDoji)
+    }
+
+    public init(
+        bodyLong: CandleSetting = .defaultBodyLong,
+        bodyVeryLong: CandleSetting = .defaultBodyVeryLong,
+        bodyShort: CandleSetting = .defaultBodyShort,
+        bodyDoji: CandleSetting = .defaultBodyDoji,
+        shadowLong: CandleSetting = .defaultShadowLong,
+        shadowVeryLong: CandleSetting = .defaultShadowVeryLong,
+        shadowShort: CandleSetting = .defaultShadowShort,
+        shadowVeryShort: CandleSetting = .defaultShadowVeryShort,
+        near: CandleSetting = .defaultNear,
+        far: CandleSetting = .defaultFar,
+        equal: CandleSetting = .defaultEqual
+    ) {
+        self.bodyLong = bodyLong
+        self.bodyVeryLong = bodyVeryLong
+        self.bodyShort = bodyShort
         self.bodyDoji = bodyDoji
+        self.shadowLong = shadowLong
+        self.shadowVeryLong = shadowVeryLong
+        self.shadowShort = shadowShort
+        self.shadowVeryShort = shadowVeryShort
+        self.near = near
+        self.far = far
+        self.equal = equal
     }
 }
