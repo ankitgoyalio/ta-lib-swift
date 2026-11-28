@@ -10,7 +10,7 @@
 +        || strcmp(lang, "swift") == 0;
 @@ -144,0 +148 @@
 +    if( lang && strcmp(lang, "swift") == 0 ) return regtest_vmath_batch(funcName);
-@@ -1310,0 +1315,64 @@
+@@ -1310,0 +1315,74 @@
 +/* Swift's owned-result API has no caller buffers. Check its shared wire
 + * adapter with the declared inputs and options of every selected function. */
 +static ErrorNumber swift_wire_probe(CodegenRangeTestParam *p, int start, int end,
@@ -65,6 +65,16 @@
 +                invalid = (double)range->min - 1;
 +            }
 +        }
++        else if( invalidSlot < 0 && option->type == TA_OptInput_RealRange )
++        {
++            const TA_RealRange *range = option->dataSet;
++            const double below = range->min - fmax(1.0, fabs(range->min));
++            if( isfinite(below) && below != TA_REAL_DEFAULT )
++            {
++                invalidSlot = (int)i;
++                invalid = below;
++            }
++        }
 +    }
 +    if( invalidSlot >= 0 )
 +    {
@@ -75,14 +85,14 @@
 +    return TA_TEST_PASS;
 +}
 +
-@@ -2510,0 +2579 @@
+@@ -2510,0 +2589 @@
 +
-@@ -2511,0 +2581,4 @@
+@@ -2511,0 +2591,4 @@
 +static int exact_name_match(const char *name, const char *filter)
 +{
 +    return strcmp(name, filter) == 0;
 +}
-@@ -2512,0 +2586,8 @@
+@@ -2512,0 +2596,8 @@
 +static int codegen_filter_matches(const ForEachFuncContext *ctx, const char *name)
 +{
 +    /* A Swift slice request such as EMA must not select DEMA or ZLEMA. */
@@ -91,10 +101,10 @@
 +    return filterMatchesName(ctx->functionFilter, name);
 +}
 +
-@@ -2522 +2603 @@
+@@ -2522 +2613 @@
 -    if( !filterMatchesName(ctx->functionFilter, funcInfo->name) )
 +    if( !codegen_filter_matches(ctx, funcInfo->name) )
-@@ -2597,0 +2679,11 @@
+@@ -2597,0 +2689,11 @@
 +    if( strcmp(ctx->lang->name, "swift") == 0 )
 +    {
 +        ctx->error = swift_wire_probes(params);
@@ -106,35 +116,35 @@
 +        }
 +    }
 +
-@@ -2692 +2784 @@
+@@ -2692 +2794 @@
 -    if( strcmp(ctx->lang->name, "rust") != 0 )
 +    if( strcmp(ctx->lang->name, "rust") != 0 && strcmp(ctx->lang->name, "swift") != 0 )
-@@ -2694 +2786,2 @@
+@@ -2694 +2796,2 @@
 -    if( params.codegenError == TA_TEST_PASS && strcmp(ctx->lang->name, "rust") != 0 )
 +    if( params.codegenError == TA_TEST_PASS && strcmp(ctx->lang->name, "rust") != 0
 +        && strcmp(ctx->lang->name, "swift") != 0 )
-@@ -3200 +3293 @@
+@@ -3200 +3303 @@
 -    if( !filterMatchesName(ctx->functionFilter, funcInfo->name) )
 +    if( !codegen_filter_matches(ctx, funcInfo->name) )
-@@ -3786 +3879 @@
+@@ -3786 +3889 @@
 -    if( !filterMatchesName(ctx->functionFilter, funcInfo->name) ) return;
 +    if( !codegen_filter_matches(ctx, funcInfo->name) ) return;
-@@ -5021 +5114 @@
+@@ -5021 +5124 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5033 +5126 @@
+@@ -5033 +5136 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5044 +5137 @@
+@@ -5044 +5147 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5056 +5149 @@
+@@ -5056 +5159 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5069 +5162 @@
+@@ -5069 +5172 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5451,0 +5545,11 @@
+@@ -5451,0 +5555,11 @@
 +
 +    if( strcmp(lang->name, "swift") == 0 )
 +    {
@@ -146,15 +156,15 @@
 +        printf("  Swift streaming: %d replay legs; %lld bars peeked\n",
 +               ctx.streamLegs, ctx.streamPeekProbes);
 +    }
-@@ -10119,0 +10224,3 @@
+@@ -10119,0 +10234,3 @@
 +        /* Swift is opt-in while it ships a partial catalog. */
 +        if( strcmp(ALL_LANGUAGES[i].name, "swift") == 0 && languageFilter == NULL )
 +            continue;
-@@ -10336 +10443,3 @@
+@@ -10336 +10453,3 @@
 -                if( g_codegenCompared[li] > 0 && g_slackCalls[li] == 0 )
 +                /* Swift returns owned results and has no caller-provided buffers. */
 +                if( strcmp(ALL_LANGUAGES[li].name, "swift") != 0
 +                    && g_codegenCompared[li] > 0 && g_slackCalls[li] == 0 )
-@@ -10466 +10575 @@
+@@ -10466 +10585 @@
 -                   "Rust has no single-precision surface)\n", langsTested);
 +                   "no tested language has a single-precision surface)\n", langsTested);
