@@ -65,7 +65,7 @@ impl Signature {
         let outputs = row.outputs.iter().map(|output| {
             let name = output.param_name.strip_prefix("out").unwrap_or(&output.param_name);
             let name = name.strip_prefix(&row.name).filter(|name| !name.is_empty()).unwrap_or(name);
-            let label = if name.bytes().all(|byte| byte.is_ascii_uppercase()) { name.to_lowercase() } else { lower_first(name) };
+            let label = if name.bytes().all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()) { name.to_lowercase() } else { lower_first(name) };
             Series::new(&output.param_name, label, output.kind == OutputKind::Integer)
         }).collect();
         let mut options = Vec::new();
@@ -86,7 +86,20 @@ impl Signature {
                 _ => return Err(format!("unsupported parameter domain for {}", option.param_name)),
             };
             let suffix = option.param_name.strip_prefix("optIn").unwrap_or(&option.param_name);
-            let label = if suffix == "TimePeriod" { "period".into() } else if suffix == "ATRPeriod" { "atrPeriod".into() } else if suffix == "MAType" { "maType".into() } else if suffix == "CMOPeriod" { "cmoPeriod".into() } else if suffix == "ROCPeriod" { "rocPeriod".into() } else { lower_first(suffix) };
+            let label = match suffix {
+                "TimePeriod" => "period".into(),
+                "ATRPeriod" => "atrPeriod".into(),
+                "BBPeriod" => "bbPeriod".into(),
+                "CMOPeriod" => "cmoPeriod".into(),
+                "EMAPeriod" => "emaPeriod".into(),
+                "KCPeriod" => "kcPeriod".into(),
+                "MAType" => "maType".into(),
+                "ROCPeriod" => "rocPeriod".into(),
+                "FastK_Period" | "FastD_Period" | "FastD_MAType" |
+                "SlowK_Period" | "SlowK_MAType" | "SlowD_Period" | "SlowD_MAType" =>
+                    lower_first(&suffix.replace('_', "")),
+                _ => lower_first(suffix),
+            };
             options.push(OptionParameter {
                 name: option.param_name.clone(), label, display_name: option.display_name.clone(),
                 kind, ty, default, bounds, default_case,

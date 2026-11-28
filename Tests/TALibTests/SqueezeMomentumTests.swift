@@ -6,13 +6,13 @@ import Testing
     let high = [2.0, 3, 4, 5, 6]
     let low = [0.0, 1, 2, 3, 4]
     let close = [1.0, 2, 3, 4, 5]
-    let batch = try context.sqzmom(high: high, low: low, close: close, bBPeriod: 2, kCPeriod: 2)
+    let batch = try context.sqzmom(high: high, low: low, close: close, bbPeriod: 2, kcPeriod: 2)
     #expect(batch.outputOffset == 2)
     #expect(batch.values.momentum == [0.5, 0.5, 0.5])
     #expect(batch.values.squeeze == [3, 3, 3])
     let stream = try context.openSQZMOM(
         high: Array(high.prefix(4)), low: Array(low.prefix(4)), close: Array(close.prefix(4)),
-        bBPeriod: 2, kCPeriod: 2
+        bbPeriod: 2, kcPeriod: 2
     )
     let next = try stream.peek(high: 6, low: 4, close: 5)
     #expect(next.momentum == batch.values.momentum.last)
@@ -51,7 +51,7 @@ func squeezeMomentumMatchesPinnedCompositionOnAnExplicitRange(periods: (bb: Int,
     }
 
     let actual = try context.sqzmom(
-        high: high, low: low, close: close, bBPeriod: periods.bb, kCPeriod: periods.kc, range: range
+        high: high, low: low, close: close, bbPeriod: periods.bb, kcPeriod: periods.kc, range: range
     )
     #expect(actual.outputOffset == range.lowerBound)
     #expect(actual.values.momentum.map(\.bitPattern) == momentum.map(\.bitPattern))

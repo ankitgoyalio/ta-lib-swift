@@ -9,9 +9,9 @@ struct TRIXKernel: MovingAverageKernel {
 
     init(context: CalculationContext, optInTimePeriod: Int) {
         lag = context.resolvedEMALookback(optInTimePeriod)
-        first = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
-        second = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
-        third = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+        first = EMAKernel(context: context, optInTimePeriod: optInTimePeriod, periodOneUsesIdentity: false)
+        second = EMAKernel(context: context, optInTimePeriod: optInTimePeriod, periodOneUsesIdentity: false)
+        third = EMAKernel(context: context, optInTimePeriod: optInTimePeriod, periodOneUsesIdentity: false)
     }
 
     static func batch(context: CalculationContext, inReal: [Double], optInTimePeriod: Int,

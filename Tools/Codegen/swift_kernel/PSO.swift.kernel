@@ -11,8 +11,8 @@ struct PSOKernel: Sendable {
         extrema = PriceExtrema(period: optInFastK_Period)
         extremaLag = optInFastK_Period - 1
         emaLag = context.resolvedEMALookback(optInEMAPeriod)
-        first = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod)
-        second = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod)
+        first = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod, periodOneUsesIdentity: false)
+        second = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod, periodOneUsesIdentity: false)
     }
 
     static func batch(
@@ -28,9 +28,9 @@ struct PSOKernel: Sendable {
             normalize(inClose[index], bounds: .init(high: high[offset], low: low[offset]))
         }
         let first = EMAKernel.batch(context: context, inReal: normalized, optInTimePeriod: optInEMAPeriod,
-                                    range: emaLag...(normalized.count - 1))
+                                    range: emaLag...(normalized.count - 1), periodOneUsesIdentity: false)
         return EMAKernel.batch(context: context, inReal: first, optInTimePeriod: optInEMAPeriod,
-                                range: emaLag...(first.count - 1)).map { Darwin.tanh(0.5 * $0) }
+                                range: emaLag...(first.count - 1), periodOneUsesIdentity: false).map { Darwin.tanh(0.5 * $0) }
     }
 
     func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {

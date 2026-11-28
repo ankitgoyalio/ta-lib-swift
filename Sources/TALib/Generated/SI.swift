@@ -177,7 +177,11 @@ struct SIKernel: Sendable {
         let up = abs(inHigh - previousClose)
         let down = abs(inLow - previousClose)
         let range = abs(inHigh - inLow)
-        let radius = max(max(up - 0.5 * down, down - 0.5 * up), range) + 0.25 * abs(previousBody)
+        // C max selects its second operand when the comparison is unordered.
+        let fromUp = up - 0.5 * down
+        let fromDown = down - 0.5 * up
+        let candidate = fromUp > fromDown ? fromUp : fromDown
+        let radius = (candidate > range ? candidate : range) + 0.25 * abs(previousBody)
         return radius == 0 ? 0 : 50 * (movement / radius) * (max(up, down) / limitMove)
     }
 

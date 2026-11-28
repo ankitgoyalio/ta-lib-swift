@@ -14,7 +14,7 @@ public struct STOCHRSIBatchValues: Equatable, Sendable {
 }
 
 extension CalculationContext {
-    public func stochrsiLookback(period optInTimePeriod: Int = 14, fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
+    public func stochrsiLookback(period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
         _ = try Validation.integer(optInTimePeriod, named: "optInTimePeriod", in: 2...100000)
         _ = try Validation.integer(optInFastK_Period, named: "optInFastK_Period", in: 1...100000)
         _ = try Validation.integer(optInFastD_Period, named: "optInFastD_Period", in: 1...100000)
@@ -27,15 +27,15 @@ extension CalculationContext {
         return retValue
     }
 
-    public func stochrsiDisplayShift(period optInTimePeriod: Int = 14, fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
-        _ = try stochrsiLookback(period: optInTimePeriod, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType)
+    public func stochrsiDisplayShift(period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
+        _ = try stochrsiLookback(period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
         return 0
     }
 
     public func stochrsi(
-        _ inReal: [Double], period optInTimePeriod: Int = 14, fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
+        _ inReal: [Double], period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<STOCHRSIBatchValues> {
-        let lookback = try stochrsiLookback(period: optInTimePeriod, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType)
+        let lookback = try stochrsiLookback(period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
         let range = try Validation.batchRange(range, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         guard let range, range.upperBound >= lookback else {
@@ -46,22 +46,22 @@ extension CalculationContext {
         return BatchResult(outputOffset: start, values: values)
     }
 
-    public func openSTOCHRSI(history inReal: [Double], period optInTimePeriod: Int = 14, fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma) throws -> STOCHRSIStream {
-        try seedSTOCHRSI(history: inReal, period: optInTimePeriod, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType, emit: { _ in })
+    public func openSTOCHRSI(history inReal: [Double], period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma) throws -> STOCHRSIStream {
+        try seedSTOCHRSI(history: inReal, period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType, emit: { _ in })
     }
 
     public func openSTOCHRSIAndFill(
-        history inReal: [Double], period optInTimePeriod: Int = 14, fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma
+        history inReal: [Double], period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma
     ) throws -> (stream: STOCHRSIStream, result: BatchResult<STOCHRSIBatchValues>) {
         var values: [STOCHRSIValue] = []
-        let stream = try seedSTOCHRSI(history: inReal, period: optInTimePeriod, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType, emit: { values.append($0) })
+        let stream = try seedSTOCHRSI(history: inReal, period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType, emit: { values.append($0) })
         return (stream, BatchResult(outputOffset: stream.outputRange.lowerBound, values: STOCHRSIBatchValues(fastK: values.map(\.fastK), fastD: values.map(\.fastD))))
     }
 
     private func seedSTOCHRSI(
-        history inReal: [Double], period optInTimePeriod: Int = 14, fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma, emit: (STOCHRSIValue) -> Void
+        history inReal: [Double], period optInTimePeriod: Int = 14, fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma, emit: (STOCHRSIValue) -> Void
     ) throws -> STOCHRSIStream {
-        let lookback = try stochrsiLookback(period: optInTimePeriod, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType)
+        let lookback = try stochrsiLookback(period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
         _ = try Validation.batchRange(nil, inputCount: inReal.count, otherInputs: [])
         try Validation.finite(inReal, series: "inReal")
         try Validation.history(count: inReal.count, lookback: lookback)
@@ -147,7 +147,7 @@ extension FunctionDefinition {
         guard let optInFastD_MAType = MovingAverageType(rawValue: optInFastD_MATypeRaw) else {
             throw CalculationError.invalidParameter(name: "optInFastD_MAType")
         }
-        let result = try context.stochrsi(inReal, period: optInTimePeriod, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType, range: range)
+        let result = try context.stochrsi(inReal, period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType, range: range)
         return BatchResult(outputOffset: result.outputOffset, values: ["outFastK": .real(result.values.fastK), "outFastD": .real(result.values.fastD)])
     }
 }

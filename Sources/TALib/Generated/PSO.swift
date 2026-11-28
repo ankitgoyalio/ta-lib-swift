@@ -5,7 +5,7 @@
 import Darwin
 
 extension CalculationContext {
-    public func psoLookback(fastK_Period optInFastK_Period: Int = 8, eMAPeriod optInEMAPeriod: Int = 5) throws -> Int {
+    public func psoLookback(fastKPeriod optInFastK_Period: Int = 8, emaPeriod optInEMAPeriod: Int = 5) throws -> Int {
         _ = try Validation.integer(optInFastK_Period, named: "optInFastK_Period", in: 1...100000)
         _ = try Validation.integer(optInEMAPeriod, named: "optInEMAPeriod", in: 1...100000)
         return resolvedPSOLookback(optInFastK_Period, optInEMAPeriod)
@@ -15,15 +15,15 @@ extension CalculationContext {
         return (((optInFastK_Period - 1) + resolvedEMALookback(optInEMAPeriod)) + resolvedEMALookback(optInEMAPeriod))
     }
 
-    public func psoDisplayShift(fastK_Period optInFastK_Period: Int = 8, eMAPeriod optInEMAPeriod: Int = 5) throws -> Int {
-        _ = try psoLookback(fastK_Period: optInFastK_Period, eMAPeriod: optInEMAPeriod)
+    public func psoDisplayShift(fastKPeriod optInFastK_Period: Int = 8, emaPeriod optInEMAPeriod: Int = 5) throws -> Int {
+        _ = try psoLookback(fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod)
         return 0
     }
 
     public func pso(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 8, eMAPeriod optInEMAPeriod: Int = 5, range: ClosedRange<Int>? = nil
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 8, emaPeriod optInEMAPeriod: Int = 5, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<[Double]> {
-        let lookback = try psoLookback(fastK_Period: optInFastK_Period, eMAPeriod: optInEMAPeriod)
+        let lookback = try psoLookback(fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod)
         let range = try Validation.batchRange(range, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -36,22 +36,22 @@ extension CalculationContext {
         return BatchResult(outputOffset: start, values: values)
     }
 
-    public func openPSO(high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 8, eMAPeriod optInEMAPeriod: Int = 5) throws -> PSOStream {
-        try seedPSO(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, eMAPeriod: optInEMAPeriod, emit: { _ in })
+    public func openPSO(high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 8, emaPeriod optInEMAPeriod: Int = 5) throws -> PSOStream {
+        try seedPSO(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod, emit: { _ in })
     }
 
     public func openPSOAndFill(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 8, eMAPeriod optInEMAPeriod: Int = 5
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 8, emaPeriod optInEMAPeriod: Int = 5
     ) throws -> (stream: PSOStream, result: BatchResult<[Double]>) {
         var values: [Double] = []
-        let stream = try seedPSO(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, eMAPeriod: optInEMAPeriod, emit: { values.append($0) })
+        let stream = try seedPSO(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod, emit: { values.append($0) })
         return (stream, BatchResult(outputOffset: stream.outputRange.lowerBound, values: values))
     }
 
     private func seedPSO(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 8, eMAPeriod optInEMAPeriod: Int = 5, emit: (Double) -> Void
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 8, emaPeriod optInEMAPeriod: Int = 5, emit: (Double) -> Void
     ) throws -> PSOStream {
-        let lookback = try psoLookback(fastK_Period: optInFastK_Period, eMAPeriod: optInEMAPeriod)
+        let lookback = try psoLookback(fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod)
         _ = try Validation.batchRange(nil, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -139,7 +139,7 @@ extension FunctionDefinition {
         guard case let .integer(optInEMAPeriod) = parameters["optInEMAPeriod"] ?? .integer(5) else {
             throw CalculationError.invalidParameter(name: "optInEMAPeriod")
         }
-        let result = try context.pso(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, eMAPeriod: optInEMAPeriod, range: range)
+        let result = try context.pso(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod, range: range)
         return BatchResult(outputOffset: result.outputOffset, values: ["outReal": .real(result.values)])
     }
 }
@@ -157,8 +157,8 @@ struct PSOKernel: Sendable {
         extrema = PriceExtrema(period: optInFastK_Period)
         extremaLag = optInFastK_Period - 1
         emaLag = context.resolvedEMALookback(optInEMAPeriod)
-        first = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod)
-        second = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod)
+        first = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod, periodOneUsesIdentity: false)
+        second = EMAKernel(context: context, optInTimePeriod: optInEMAPeriod, periodOneUsesIdentity: false)
     }
 
     static func batch(
@@ -174,9 +174,9 @@ struct PSOKernel: Sendable {
             normalize(inClose[index], bounds: .init(high: high[offset], low: low[offset]))
         }
         let first = EMAKernel.batch(context: context, inReal: normalized, optInTimePeriod: optInEMAPeriod,
-                                    range: emaLag...(normalized.count - 1))
+                                    range: emaLag...(normalized.count - 1), periodOneUsesIdentity: false)
         return EMAKernel.batch(context: context, inReal: first, optInTimePeriod: optInEMAPeriod,
-                                range: emaLag...(first.count - 1)).map { Darwin.tanh(0.5 * $0) }
+                                range: emaLag...(first.count - 1), periodOneUsesIdentity: false).map { Darwin.tanh(0.5 * $0) }
     }
 
     func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {

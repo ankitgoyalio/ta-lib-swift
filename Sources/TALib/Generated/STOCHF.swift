@@ -14,7 +14,7 @@ public struct STOCHFBatchValues: Equatable, Sendable {
 }
 
 extension CalculationContext {
-    public func stochfLookback(fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
+    public func stochfLookback(fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
         _ = try Validation.integer(optInFastK_Period, named: "optInFastK_Period", in: 1...100000)
         _ = try Validation.integer(optInFastD_Period, named: "optInFastD_Period", in: 1...100000)
         return resolvedSTOCHFLookback(optInFastK_Period, optInFastD_Period, optInFastD_MAType.resolvingDefault(as: .sma))
@@ -27,15 +27,15 @@ extension CalculationContext {
         return retValue
     }
 
-    public func stochfDisplayShift(fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
-        _ = try stochfLookback(fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType)
+    public func stochfDisplayShift(fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma) throws -> Int {
+        _ = try stochfLookback(fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
         return 0
     }
 
     public func stochf(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<STOCHFBatchValues> {
-        let lookback = try stochfLookback(fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType)
+        let lookback = try stochfLookback(fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
         let range = try Validation.batchRange(range, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -48,22 +48,22 @@ extension CalculationContext {
         return BatchResult(outputOffset: start, values: values)
     }
 
-    public func openSTOCHF(high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma) throws -> STOCHFStream {
-        try seedSTOCHF(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType, emit: { _ in })
+    public func openSTOCHF(high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma) throws -> STOCHFStream {
+        try seedSTOCHF(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType, emit: { _ in })
     }
 
     public func openSTOCHFAndFill(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma
     ) throws -> (stream: STOCHFStream, result: BatchResult<STOCHFBatchValues>) {
         var values: [STOCHFValue] = []
-        let stream = try seedSTOCHF(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType, emit: { values.append($0) })
+        let stream = try seedSTOCHF(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType, emit: { values.append($0) })
         return (stream, BatchResult(outputOffset: stream.outputRange.lowerBound, values: STOCHFBatchValues(fastK: values.map(\.fastK), fastD: values.map(\.fastD))))
     }
 
     private func seedSTOCHF(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 5, fastD_Period optInFastD_Period: Int = 3, fastD_MAType optInFastD_MAType: MovingAverageType = .sma, emit: (STOCHFValue) -> Void
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, fastDPeriod optInFastD_Period: Int = 3, fastDMAType optInFastD_MAType: MovingAverageType = .sma, emit: (STOCHFValue) -> Void
     ) throws -> STOCHFStream {
-        let lookback = try stochfLookback(fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType)
+        let lookback = try stochfLookback(fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
         _ = try Validation.batchRange(nil, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -159,7 +159,7 @@ extension FunctionDefinition {
         guard let optInFastD_MAType = MovingAverageType(rawValue: optInFastD_MATypeRaw) else {
             throw CalculationError.invalidParameter(name: "optInFastD_MAType")
         }
-        let result = try context.stochf(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, fastD_Period: optInFastD_Period, fastD_MAType: optInFastD_MAType, range: range)
+        let result = try context.stochf(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType, range: range)
         return BatchResult(outputOffset: result.outputOffset, values: ["outFastK": .real(result.values.fastK), "outFastD": .real(result.values.fastD)])
     }
 }

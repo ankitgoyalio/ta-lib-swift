@@ -14,7 +14,7 @@ public struct STOCHBatchValues: Equatable, Sendable {
 }
 
 extension CalculationContext {
-    public func stochLookback(fastK_Period optInFastK_Period: Int = 5, slowK_Period optInSlowK_Period: Int = 3, slowK_MAType optInSlowK_MAType: MovingAverageType = .sma, slowD_Period optInSlowD_Period: Int = 3, slowD_MAType optInSlowD_MAType: MovingAverageType = .sma) throws -> Int {
+    public func stochLookback(fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma) throws -> Int {
         _ = try Validation.integer(optInFastK_Period, named: "optInFastK_Period", in: 1...100000)
         _ = try Validation.integer(optInSlowK_Period, named: "optInSlowK_Period", in: 1...100000)
         _ = try Validation.integer(optInSlowD_Period, named: "optInSlowD_Period", in: 1...100000)
@@ -29,15 +29,15 @@ extension CalculationContext {
         return retValue
     }
 
-    public func stochDisplayShift(fastK_Period optInFastK_Period: Int = 5, slowK_Period optInSlowK_Period: Int = 3, slowK_MAType optInSlowK_MAType: MovingAverageType = .sma, slowD_Period optInSlowD_Period: Int = 3, slowD_MAType optInSlowD_MAType: MovingAverageType = .sma) throws -> Int {
-        _ = try stochLookback(fastK_Period: optInFastK_Period, slowK_Period: optInSlowK_Period, slowK_MAType: optInSlowK_MAType, slowD_Period: optInSlowD_Period, slowD_MAType: optInSlowD_MAType)
+    public func stochDisplayShift(fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma) throws -> Int {
+        _ = try stochLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
         return 0
     }
 
     public func stoch(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 5, slowK_Period optInSlowK_Period: Int = 3, slowK_MAType optInSlowK_MAType: MovingAverageType = .sma, slowD_Period optInSlowD_Period: Int = 3, slowD_MAType optInSlowD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<STOCHBatchValues> {
-        let lookback = try stochLookback(fastK_Period: optInFastK_Period, slowK_Period: optInSlowK_Period, slowK_MAType: optInSlowK_MAType, slowD_Period: optInSlowD_Period, slowD_MAType: optInSlowD_MAType)
+        let lookback = try stochLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
         let range = try Validation.batchRange(range, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -50,22 +50,22 @@ extension CalculationContext {
         return BatchResult(outputOffset: start, values: values)
     }
 
-    public func openSTOCH(high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 5, slowK_Period optInSlowK_Period: Int = 3, slowK_MAType optInSlowK_MAType: MovingAverageType = .sma, slowD_Period optInSlowD_Period: Int = 3, slowD_MAType optInSlowD_MAType: MovingAverageType = .sma) throws -> STOCHStream {
-        try seedSTOCH(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, slowK_Period: optInSlowK_Period, slowK_MAType: optInSlowK_MAType, slowD_Period: optInSlowD_Period, slowD_MAType: optInSlowD_MAType, emit: { _ in })
+    public func openSTOCH(high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma) throws -> STOCHStream {
+        try seedSTOCH(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType, emit: { _ in })
     }
 
     public func openSTOCHAndFill(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 5, slowK_Period optInSlowK_Period: Int = 3, slowK_MAType optInSlowK_MAType: MovingAverageType = .sma, slowD_Period optInSlowD_Period: Int = 3, slowD_MAType optInSlowD_MAType: MovingAverageType = .sma
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma
     ) throws -> (stream: STOCHStream, result: BatchResult<STOCHBatchValues>) {
         var values: [STOCHValue] = []
-        let stream = try seedSTOCH(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, slowK_Period: optInSlowK_Period, slowK_MAType: optInSlowK_MAType, slowD_Period: optInSlowD_Period, slowD_MAType: optInSlowD_MAType, emit: { values.append($0) })
+        let stream = try seedSTOCH(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType, emit: { values.append($0) })
         return (stream, BatchResult(outputOffset: stream.outputRange.lowerBound, values: STOCHBatchValues(slowK: values.map(\.slowK), slowD: values.map(\.slowD))))
     }
 
     private func seedSTOCH(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastK_Period optInFastK_Period: Int = 5, slowK_Period optInSlowK_Period: Int = 3, slowK_MAType optInSlowK_MAType: MovingAverageType = .sma, slowD_Period optInSlowD_Period: Int = 3, slowD_MAType optInSlowD_MAType: MovingAverageType = .sma, emit: (STOCHValue) -> Void
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], fastKPeriod optInFastK_Period: Int = 5, slowKPeriod optInSlowK_Period: Int = 3, slowKMAType optInSlowK_MAType: MovingAverageType = .sma, slowDPeriod optInSlowD_Period: Int = 3, slowDMAType optInSlowD_MAType: MovingAverageType = .sma, emit: (STOCHValue) -> Void
     ) throws -> STOCHStream {
-        let lookback = try stochLookback(fastK_Period: optInFastK_Period, slowK_Period: optInSlowK_Period, slowK_MAType: optInSlowK_MAType, slowD_Period: optInSlowD_Period, slowD_MAType: optInSlowD_MAType)
+        let lookback = try stochLookback(fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
         _ = try Validation.batchRange(nil, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -172,7 +172,7 @@ extension FunctionDefinition {
         guard let optInSlowD_MAType = MovingAverageType(rawValue: optInSlowD_MATypeRaw) else {
             throw CalculationError.invalidParameter(name: "optInSlowD_MAType")
         }
-        let result = try context.stoch(high: inHigh, low: inLow, close: inClose, fastK_Period: optInFastK_Period, slowK_Period: optInSlowK_Period, slowK_MAType: optInSlowK_MAType, slowD_Period: optInSlowD_Period, slowD_MAType: optInSlowD_MAType, range: range)
+        let result = try context.stoch(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType, range: range)
         return BatchResult(outputOffset: result.outputOffset, values: ["outSlowK": .real(result.values.slowK), "outSlowD": .real(result.values.slowD)])
     }
 }

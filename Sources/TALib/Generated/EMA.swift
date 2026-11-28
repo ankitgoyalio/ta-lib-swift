@@ -98,12 +98,14 @@ private func runEMA(
 /// The coefficients and scalar state shared by EMA batch and streaming calculations.
 struct EMAState: Sendable {
     let period: Int
+    private let periodOneUsesIdentity: Bool
     private let emaBeta: Double
     private let optInK_1: Double
     var value: Double = 0
 
-    init(period: Int) {
+    init(period: Int, periodOneUsesIdentity: Bool = true) {
         self.period = period
+        self.periodOneUsesIdentity = period == 1 && periodOneUsesIdentity
         var emaBeta = (Double((period - 1)) / Double((period + 1)))
         let optInK_1 = (1.0 - emaBeta)
         if (emaBeta < 0.5) { emaBeta = (1.0 - optInK_1) }
@@ -112,7 +114,7 @@ struct EMAState: Sendable {
     }
 
     func next(_ inReal: Double) -> Double {
-        if period == 1 { return inReal }
+        if periodOneUsesIdentity { return inReal }
         return (optInK_1 * inReal).addingProduct(emaBeta, value)
     }
 

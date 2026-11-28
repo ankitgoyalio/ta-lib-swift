@@ -94,13 +94,18 @@ struct EMAKernel: MovingAverageKernel {
     private var stage: SeededEMA
     private let lookback: Int
 
-    init(context: CalculationContext, optInTimePeriod: Int) {
+    // Inlined EMA recurrences can keep evaluating the fused step at period one.
+    init(context: CalculationContext, optInTimePeriod: Int, periodOneUsesIdentity: Bool = true) {
         lookback = context.resolvedEMALookback(optInTimePeriod)
-        stage = SeededEMA(period: optInTimePeriod)
+        stage = SeededEMA(period: optInTimePeriod, periodOneUsesIdentity: periodOneUsesIdentity)
     }
 
-    static func batch(context: CalculationContext, inReal: [Double], optInTimePeriod: Int, range: ClosedRange<Int>) -> [Double] {
-        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>, periodOneUsesIdentity: Bool = true
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod,
+                          periodOneUsesIdentity: periodOneUsesIdentity)
         return kernel.replay(inReal, range: range, lookback: kernel.lookback)
     }
 
@@ -118,8 +123,8 @@ struct SeededEMA: Sendable {
     private var state: EMAState
     private var remaining: Int
 
-    init(period: Int) {
-        state = EMAState(period: period)
+    init(period: Int, periodOneUsesIdentity: Bool = true) {
+        state = EMAState(period: period, periodOneUsesIdentity: periodOneUsesIdentity)
         remaining = period
     }
 

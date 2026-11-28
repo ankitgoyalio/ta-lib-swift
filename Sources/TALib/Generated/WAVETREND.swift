@@ -4,13 +4,13 @@
 import Darwin
 
 public struct WAVETRENDValue: Equatable, Sendable {
-    public let wT1: Double
-    public let wT2: Double
+    public let wt1: Double
+    public let wt2: Double
 }
 
 public struct WAVETRENDBatchValues: Equatable, Sendable {
-    public let wT1: [Double]
-    public let wT2: [Double]
+    public let wt1: [Double]
+    public let wt2: [Double]
 }
 
 extension CalculationContext {
@@ -39,7 +39,7 @@ extension CalculationContext {
         try Validation.finite(inLow, series: "inLow")
         try Validation.finite(inClose, series: "inClose")
         guard let range, range.upperBound >= lookback else {
-            return BatchResult(outputOffset: nil, values: WAVETRENDBatchValues(wT1: [], wT2: []))
+            return BatchResult(outputOffset: nil, values: WAVETRENDBatchValues(wt1: [], wt2: []))
         }
         let start = Swift.max(lookback, range.lowerBound)
         let values = WAVETRENDKernel.batch(context: self, inHigh: inHigh, inLow: inLow, inClose: inClose, optInChannelPeriod: optInChannelPeriod, optInAveragePeriod: optInAveragePeriod, optInSignalPeriod: optInSignalPeriod, range: start...range.upperBound)
@@ -55,7 +55,7 @@ extension CalculationContext {
     ) throws -> (stream: WAVETRENDStream, result: BatchResult<WAVETRENDBatchValues>) {
         var values: [WAVETRENDValue] = []
         let stream = try seedWAVETREND(high: inHigh, low: inLow, close: inClose, channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod, emit: { values.append($0) })
-        return (stream, BatchResult(outputOffset: stream.outputRange.lowerBound, values: WAVETRENDBatchValues(wT1: values.map(\.wT1), wT2: values.map(\.wT2))))
+        return (stream, BatchResult(outputOffset: stream.outputRange.lowerBound, values: WAVETRENDBatchValues(wt1: values.map(\.wt1), wt2: values.map(\.wt2))))
     }
 
     private func seedWAVETREND(
@@ -155,7 +155,7 @@ extension FunctionDefinition {
             throw CalculationError.invalidParameter(name: "optInSignalPeriod")
         }
         let result = try context.wavetrend(high: inHigh, low: inLow, close: inClose, channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod, range: range)
-        return BatchResult(outputOffset: result.outputOffset, values: ["outWT1": .real(result.values.wT1), "outWT2": .real(result.values.wT2)])
+        return BatchResult(outputOffset: result.outputOffset, values: ["outWT1": .real(result.values.wt1), "outWT2": .real(result.values.wt2)])
     }
 }
 
@@ -178,7 +178,7 @@ struct WAVETRENDKernel: Sendable {
         oscillatorLag = 2 * channelLag + context.resolvedEMALookback(optInAveragePeriod)
         average = SeededEMA(period: optInChannelPeriod)
         deviation = EMAKernel(context: context, optInTimePeriod: optInChannelPeriod)
-        oscillator = EMAKernel(context: context, optInTimePeriod: optInAveragePeriod)
+        oscillator = EMAKernel(context: context, optInTimePeriod: optInAveragePeriod, periodOneUsesIdentity: false)
         signal = SMAKernel(context: context, optInTimePeriod: optInSignalPeriod)
     }
 
@@ -188,17 +188,17 @@ struct WAVETRENDKernel: Sendable {
     ) -> WAVETRENDBatchValues {
         let seed = range.lowerBound - context.resolvedWAVETRENDLookback(optInChannelPeriod, optInAveragePeriod, optInSignalPeriod)
         var kernel = Self(context: context, optInChannelPeriod: optInChannelPeriod, optInAveragePeriod: optInAveragePeriod, optInSignalPeriod: optInSignalPeriod)
-        var wT1: [Double] = []
-        wT1.reserveCapacity(range.count)
-        var wT2: [Double] = []
-        wT2.reserveCapacity(range.count)
+        var wt1: [Double] = []
+        wt1.reserveCapacity(range.count)
+        var wt2: [Double] = []
+        wt2.reserveCapacity(range.count)
         for index in seed...range.upperBound {
             if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) {
-                wT1.append(value.wT1)
-                wT2.append(value.wT2)
+                wt1.append(value.wt1)
+                wt2.append(value.wt2)
             }
         }
-        return WAVETRENDBatchValues(wT1: wT1, wT2: wT2)
+        return WAVETRENDBatchValues(wt1: wt1, wt2: wt2)
     }
 
     func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> WAVETRENDValue {
@@ -207,7 +207,7 @@ struct WAVETRENDKernel: Sendable {
         let num = distance(price, mean, index: index)
         let dev = deviation.peek(inReal: abs(num), index: index - channelLag)
         let wt = oscillator.peek(inReal: Self.channelIndex(num, dev), index: index - 2 * channelLag)
-        return WAVETRENDValue(wT1: wt, wT2: signal.peek(inReal: wt, index: index - oscillatorLag))
+        return WAVETRENDValue(wt1: wt, wt2: signal.peek(inReal: wt, index: index - oscillatorLag))
     }
 
     mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> WAVETRENDValue? {
@@ -219,7 +219,7 @@ struct WAVETRENDKernel: Sendable {
         guard index >= channelLag, let dev = deviation.update(inReal: abs(num), index: index - channelLag),
               let wt = oscillator.update(inReal: Self.channelIndex(num, dev), index: index - 2 * channelLag),
               let signal = signal.update(inReal: wt, index: index - oscillatorLag) else { return nil }
-        return WAVETRENDValue(wT1: wt, wT2: signal)
+        return WAVETRENDValue(wt1: wt, wt2: signal)
     }
 
     private func distance(_ price: Double, _ mean: Double, index: Int) -> Double {

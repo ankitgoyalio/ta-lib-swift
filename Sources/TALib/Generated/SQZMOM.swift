@@ -14,7 +14,7 @@ public struct SQZMOMBatchValues: Equatable, Sendable {
 }
 
 extension CalculationContext {
-    public func sqzmomLookback(bBPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kCPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0) throws -> Int {
+    public func sqzmomLookback(bbPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kcPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0) throws -> Int {
         _ = try Validation.integer(optInBBPeriod, named: "optInBBPeriod", in: 2...100000)
         _ = try Validation.real(optInNbDev, named: "optInNbDev", in: 0.0...3e37)
         _ = try Validation.integer(optInKCPeriod, named: "optInKCPeriod", in: 2...100000)
@@ -52,15 +52,15 @@ extension CalculationContext {
         return lookbackTotal
     }
 
-    public func sqzmomDisplayShift(bBPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kCPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0) throws -> Int {
-        _ = try sqzmomLookback(bBPeriod: optInBBPeriod, nbDev: optInNbDev, kCPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
+    public func sqzmomDisplayShift(bbPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kcPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0) throws -> Int {
+        _ = try sqzmomLookback(bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
         return 0
     }
 
     public func sqzmom(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], bBPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kCPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0, range: ClosedRange<Int>? = nil
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], bbPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kcPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0, range: ClosedRange<Int>? = nil
     ) throws -> BatchResult<SQZMOMBatchValues> {
-        let lookback = try sqzmomLookback(bBPeriod: optInBBPeriod, nbDev: optInNbDev, kCPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
+        let lookback = try sqzmomLookback(bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
         let range = try Validation.batchRange(range, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -73,22 +73,22 @@ extension CalculationContext {
         return BatchResult(outputOffset: start, values: values)
     }
 
-    public func openSQZMOM(high inHigh: [Double], low inLow: [Double], close inClose: [Double], bBPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kCPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0) throws -> SQZMOMStream {
-        try seedSQZMOM(high: inHigh, low: inLow, close: inClose, bBPeriod: optInBBPeriod, nbDev: optInNbDev, kCPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow, emit: { _ in })
+    public func openSQZMOM(high inHigh: [Double], low inLow: [Double], close inClose: [Double], bbPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kcPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0) throws -> SQZMOMStream {
+        try seedSQZMOM(high: inHigh, low: inLow, close: inClose, bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow, emit: { _ in })
     }
 
     public func openSQZMOMAndFill(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], bBPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kCPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], bbPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kcPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0
     ) throws -> (stream: SQZMOMStream, result: BatchResult<SQZMOMBatchValues>) {
         var values: [SQZMOMValue] = []
-        let stream = try seedSQZMOM(high: inHigh, low: inLow, close: inClose, bBPeriod: optInBBPeriod, nbDev: optInNbDev, kCPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow, emit: { values.append($0) })
+        let stream = try seedSQZMOM(high: inHigh, low: inLow, close: inClose, bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow, emit: { values.append($0) })
         return (stream, BatchResult(outputOffset: stream.outputRange.lowerBound, values: SQZMOMBatchValues(momentum: values.map(\.momentum), squeeze: values.map(\.squeeze))))
     }
 
     private func seedSQZMOM(
-        high inHigh: [Double], low inLow: [Double], close inClose: [Double], bBPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kCPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0, emit: (SQZMOMValue) -> Void
+        high inHigh: [Double], low inLow: [Double], close inClose: [Double], bbPeriod optInBBPeriod: Int = 20, nbDev optInNbDev: Double = 2.0, kcPeriod optInKCPeriod: Int = 20, factorWide optInFactorWide: Double = 2.0, factorNormal optInFactorNormal: Double = 1.5, factorNarrow optInFactorNarrow: Double = 1.0, emit: (SQZMOMValue) -> Void
     ) throws -> SQZMOMStream {
-        let lookback = try sqzmomLookback(bBPeriod: optInBBPeriod, nbDev: optInNbDev, kCPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
+        let lookback = try sqzmomLookback(bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
         _ = try Validation.batchRange(nil, inputCount: inHigh.count, otherInputs: [("inLow", inLow.count), ("inClose", inClose.count)])
         try Validation.finite(inHigh, series: "inHigh")
         try Validation.finite(inLow, series: "inLow")
@@ -193,7 +193,7 @@ extension FunctionDefinition {
         guard case let .real(optInFactorNarrow) = parameters["optInFactorNarrow"] ?? .real(1.0) else {
             throw CalculationError.invalidParameter(name: "optInFactorNarrow")
         }
-        let result = try context.sqzmom(high: inHigh, low: inLow, close: inClose, bBPeriod: optInBBPeriod, nbDev: optInNbDev, kCPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow, range: range)
+        let result = try context.sqzmom(high: inHigh, low: inLow, close: inClose, bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow, range: range)
         return BatchResult(outputOffset: result.outputOffset, values: ["outMomentum": .real(result.values.momentum), "outSqueeze": .integer(result.values.squeeze)])
     }
 }
