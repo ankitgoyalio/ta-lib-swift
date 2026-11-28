@@ -28,7 +28,7 @@ extension CalculationContext {
         guard let range, range.upperBound >= lookback else {
             return BatchResult(outputOffset: nil, values: [])
         }
-        let start = max(lookback, range.lowerBound)
+        let start = Swift.max(lookback, range.lowerBound)
         let values = PERCENTILEKernel.batch(context: self, inReal: inReal, optInTimePeriod: optInTimePeriod, optInPercentile: optInPercentile, range: start...range.upperBound)
         return BatchResult(outputOffset: start, values: values)
     }

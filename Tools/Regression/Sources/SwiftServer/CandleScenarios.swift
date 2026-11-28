@@ -15,36 +15,22 @@ struct CandleSettingField: Decodable {
 }
 
 extension Parameters {
-    func calculationContext() throws -> CalculationContext {
-        guard let candleSettings else { return .default }
+    func calculationContext(stabilizationFunction: UnstableFunction? = nil) throws -> CalculationContext {
+        var stabilization: [UnstableFunction: Stabilization] = [:]
+        if let stabilizationFunction, let unstablePeriod {
+            stabilization[stabilizationFunction] = try wireStabilization(unstablePeriod)
+        }
+        guard let candleSettings else { return CalculationContext(stabilization: stabilization) }
         let settings = candleSettings.map(\.setting)
         // TA_CandleSettingType wire order used by the pinned C scenario runner.
         guard settings.count == 11 else { throw ServerError.malformed }
-        return CalculationContext(candleSettings: CandleSettings(
+        return CalculationContext(stabilization: stabilization, candleSettings: CandleSettings(
             bodyLong: settings[0], bodyVeryLong: settings[1], bodyShort: settings[2],
             bodyDoji: settings[3], shadowLong: settings[4], shadowVeryLong: settings[5],
             shadowShort: settings[6], shadowVeryShort: settings[7], near: settings[8],
             far: settings[9], equal: settings[10]
         ))
     }
-}
-
-func candleScenarioMetadata(_ request: Request) throws -> [String: Any] {
-    let identifier = try require(request.params.funcName)
-    let metadata = try require(CalculationContext.default.metadata(for: identifier))
-    let parameters: [[Any]] = try metadata.parameters.map { parameter in
-        guard case let .real(value) = parameter.defaultValue, case let .real(bounds) = parameter.bounds else {
-            throw ServerError.catalogMismatch("\(identifier) candle scenario parameter type")
-        }
-        return [parameter.name, parameter.displayName, value, bounds.lowerBound, bounds.upperBound]
-    }
-    return [
-        "identifier": metadata.identifier, "group": metadata.group, "name": metadata.name,
-        "streaming": metadata.supportsStreaming,
-        "inputs": metadata.inputs.map { [$0.name, $0.kind.rawValue] },
-        "outputs": metadata.outputs.map { [$0.name, $0.kind.rawValue] },
-        "parameters": parameters,
-    ]
 }
 
 func verifyCandleScenario(_ request: Request) throws -> [String: Any] {

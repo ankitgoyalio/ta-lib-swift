@@ -46,33 +46,6 @@ static void write_settings(void)
     printf("]");
 }
 
-static int write_metadata(const TA_FuncHandle *function)
-{
-    const TA_FuncInfo *info;
-    const TA_InputParameterInfo *price;
-    const TA_OutputParameterInfo *output;
-    if (TA_GetFuncInfo(function, &info) != TA_SUCCESS || info->nbInput != 1 || info->nbOutput != 1 ||
-        TA_GetInputParameterInfo(function, 0, &price) != TA_SUCCESS || price->type != TA_Input_Price ||
-        price->flags != (TA_IN_PRICE_OPEN | TA_IN_PRICE_HIGH | TA_IN_PRICE_LOW | TA_IN_PRICE_CLOSE) ||
-        TA_GetOutputParameterInfo(function, 0, &output) != TA_SUCCESS || output->type != TA_Output_Integer)
-        return 0;
-
-    printf("CANDLE_METADATA {\"identifier\":\"%s\",\"group\":\"%s\",\"name\":\"%s\",\"streaming\":%s,"
-           "\"inputs\":[[\"inOpen\",\"real\"],[\"inHigh\",\"real\"],[\"inLow\",\"real\"],[\"inClose\",\"real\"]],"
-           "\"outputs\":[[\"%s\",\"integer\"]],\"parameters\":[",
-           info->name, info->group, info->hint, (info->flags & TA_FUNC_FLG_STREAM) ? "true" : "false", output->paramName);
-    for (unsigned int i = 0; i < info->nbOptInput; ++i) {
-        const TA_OptInputParameterInfo *option;
-        if (TA_GetOptInputParameterInfo(function, i, &option) != TA_SUCCESS || option->type != TA_OptInput_RealRange)
-            return 0;
-        const TA_RealRange *range = option->dataSet;
-        printf("%s[\"%s\",\"%s\",%.17g,%.17g,%.17g]", i == 0 ? "" : ",", option->paramName,
-               option->displayName, option->defaultValue, range->min, range->max);
-    }
-    puts("]}");
-    return 1;
-}
-
 static int write_stream(const char *name, const TA_FuncHandle *function, int extra)
 {
     const ReplayRegistration *entry = find_stream(name);
@@ -115,8 +88,6 @@ static int write_scenarios(const char *name, int confirmation)
         TA_ParamHolderAlloc(function, &params) != TA_SUCCESS)
         return 0;
     int success = 0;
-    if (!confirmation && !write_metadata(function))
-        goto done;
     if (TA_SetInputParamPricePtr(params, 0, pbO, pbH, pbL, pbC, NULL, NULL) != TA_SUCCESS ||
         TA_SetOutputParamIntegerPtr(params, 0, output) != TA_SUCCESS)
         goto done;

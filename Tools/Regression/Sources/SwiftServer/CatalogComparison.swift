@@ -9,11 +9,7 @@ struct StreamBinding: Sendable {
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
 
     func context(for params: Parameters) throws -> CalculationContext {
-        let base = try params.calculationContext()
-        guard let unstableFunction, let value = params.unstablePeriod else { return base }
-        return try CalculationContext(
-            stabilization: [unstableFunction: wireStabilization(value)], candleSettings: base.candleSettings
-        )
+        try params.calculationContext(stabilizationFunction: unstableFunction)
     }
 }
 
@@ -211,11 +207,21 @@ struct ReplayLeg {
         self.replay = replay
     }
 
+    func checkShortHistory(_ open: () throws -> Void) throws {
+        do {
+            try open()
+            throw ServerError.catalogMismatch("stream opened without sufficient history")
+        } catch let error as CalculationError {
+            guard error == .insufficientHistory(required: offset + 1, actual: offset) else { throw error }
+        }
+    }
+
     func verify<Stream, Value>(
         stream initialStream: Stream, filled: Stream, fillOffset: Int?, fillValues: [NumericSeries],
         comparison: ComparisonLane, outputRange: (Stream) -> ClosedRange<Int>, value: (Value) -> [Scalar],
         lastValue: (Stream) -> Value, peek: (Stream, Int) throws -> Value,
-        update: (inout Stream, Int) throws -> Value
+        update: (inout Stream, Int) throws -> Value,
+        rejection: (series: String, update: (inout Stream, Int) throws -> Void)? = nil
     ) throws -> StreamChecks {
         var stream = initialStream
         var copy = initialStream
@@ -231,6 +237,16 @@ struct ReplayLeg {
         checks.values = comparison.matches(value(lastValue(stream)), initial)
             && comparison.matches(value(lastValue(filled)), final)
         let exact = ComparisonLane.exact
+        if let rejection {
+            do {
+                try rejection.update(&stream, warmup)
+                throw ServerError.catalogMismatch("stream accepted a non-finite observation")
+            } catch let error as CalculationError {
+                guard error == .nonFiniteInput(series: rejection.series, index: warmup) else { throw error }
+            }
+            checks.range = checks.range && outputRange(stream) == outputRange(copy)
+            checks.values = checks.values && exact.matches(value(lastValue(stream)), value(lastValue(copy)))
+        }
         for (row, oracle) in replay.enumerated() {
             let index = warmup + row
             let first = try value(peek(stream, index))

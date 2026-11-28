@@ -14,7 +14,7 @@ extension CalculationContext {
     ) throws -> BatchResult<[Int]> {
         let range = try validateCDLDOJI(open: open, high: high, low: low, close: close, range: range)
         guard let range else { return BatchResult(outputOffset: nil, values: []) }
-        let start = max(range.lowerBound, cdldojiLookback())
+        let start = Swift.max(range.lowerBound, cdldojiLookback())
         guard start <= range.upperBound else {
             return BatchResult(outputOffset: nil, values: [])
         }

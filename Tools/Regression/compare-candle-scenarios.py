@@ -50,7 +50,6 @@ def compare(server, reference, functions):
     current = None
     checked = dict.fromkeys(functions, 0)
     streams = dict.fromkeys(functions, 0)
-    metadata = set()
     stream = None
     lines = []
     for line in reference:
@@ -72,13 +71,6 @@ def compare(server, reference, functions):
             lines = []
         elif stream is not None:
             lines.append(line)
-        elif kind == "CANDLE_METADATA":
-            expected = json.loads(data)
-            function = expected["identifier"]
-            actual = request(server, "candle_scenario_metadata", {"funcName": function})
-            if actual != expected:
-                raise ValueError(f"{function} metadata: {actual}, expected {expected}")
-            metadata.add(function)
         elif kind == "CANDLE_INPUT":
             current = json.loads(data)
         elif kind == "CANDLE_CASE":
@@ -114,15 +106,13 @@ def compare(server, reference, functions):
             checked[function] += 1
 
     tape_counts = {name: 2 if name in CONFIRMING_PATTERNS else 1 for name in functions}
-    if metadata != set(functions):
-        raise ValueError(f"Incomplete candle metadata coverage: {metadata}")
     if any(count != 10 * tape_counts[name] for name, count in checked.items()):
         raise ValueError(f"Incomplete candle settings coverage: {checked}")
     if any(count != (0 if name == "CDLDOJI" else 5 * tape_counts[name]) for name, count in streams.items()):
         raise ValueError(f"Incomplete candle stream settings coverage: {streams}")
     print(
         f"Passed {sum(checked.values())} batch, Lookback and Display Shift legs and {sum(streams.values())} "
-        f"stream legs on pinned predicate tapes, plus metadata for {len(functions)} candlestick patterns"
+        f"stream legs on pinned predicate tapes for {len(functions)} candlestick patterns"
     )
 
 

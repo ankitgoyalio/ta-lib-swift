@@ -1,7 +1,7 @@
 import TALib
 
 func emaContext(stabilization: Int) throws -> CalculationContext {
-    try CalculationContext(emaStabilization: wireStabilization(stabilization))
+    CalculationContext(emaStabilization: try wireStabilization(stabilization))
 }
 
 func wireStabilization(_ value: Int) throws -> Stabilization {
