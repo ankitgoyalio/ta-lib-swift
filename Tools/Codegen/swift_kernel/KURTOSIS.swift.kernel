@@ -1,0 +1,22 @@
+struct KURTOSISKernel: Sendable {
+    private var statistic: RollingStatistic<Kurtosis>
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        statistic = RollingStatistic(period: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        RollingStatistic<Kurtosis>.batch(period: optInTimePeriod, range: range) { inReal[$0] }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        statistic.peek(inReal)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        statistic.update(inReal)
+    }
+}
