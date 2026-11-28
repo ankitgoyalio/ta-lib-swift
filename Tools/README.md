@@ -5,6 +5,29 @@ macOS 13 or later on Apple silicon and for iOS 16 or later. The reference checko
 are used during development. See [upstream license](../LICENSE-TA-Lib) for
 the TA-Lib definitions and code used by the generator.
 
+## Verify Apple platforms
+
+Use full Xcode on Apple silicon macOS. Install CMake and prepare the pinned
+upstream checkout as described below for the macOS comparison. The iOS checks
+use the Xcode SDKs and the checked-in Swift package.
+
+```sh
+Tools/verify-platforms.sh macos
+Tools/verify-platforms.sh ios-device
+Tools/verify-platforms.sh ios-simulator YOUR_SIMULATOR_UDID
+```
+
+The macOS command runs the Swift test suite and the pinned upstream comparison.
+It accepts an optional path to a pinned checkout outside `.build/upstream`.
+The simulator command takes the UDID of an available iOS simulator and runs the
+same Swift package test target, including tests for new functions as they land.
+
+The macOS and iOS device commands also verify an independent SwiftPM consumer.
+They stage only the production manifest and sources as its local `TALib`
+dependency, check the Swift tools version and platform declarations, then verify
+the linked arm64 binary's minimum OS. The macOS command runs the consumer's
+public SMA call. The iOS device command cross-builds it with code signing disabled.
+
 ## Generate Swift
 
 Run these commands from the package root. Generation uses Rust and Cargo (see
