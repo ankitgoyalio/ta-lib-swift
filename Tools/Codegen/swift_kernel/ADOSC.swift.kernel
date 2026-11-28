@@ -1,0 +1,42 @@
+// Both pinned EMA recursions seed on the first A/D value. The fast and
+// slow options retain their roles even when the fast period is larger.
+struct ADOSCKernel: Sendable {
+    private let lookback: Int
+    private var accumulation: ADKernel
+    private var fast: EMAState
+    private var slow: EMAState
+
+    init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int) {
+        lookback = context.resolvedADOSCLookback(optInFastPeriod, optInSlowPeriod)
+        accumulation = ADKernel(context: context)
+        fast = EMAState(period: optInFastPeriod)
+        slow = EMAState(period: optInSlowPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        inVolume: [Double], optInFastPeriod: Int, optInSlowPeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInFastPeriod: optInFastPeriod, optInSlowPeriod: optInSlowPeriod)
+        return replayVolume(range: range, lookback: kernel.lookback) { bar, index in
+            kernel.update(inHigh: inHigh[bar], inLow: inLow[bar], inClose: inClose[bar],
+                          inVolume: inVolume[bar], index: index)
+        }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double {
+        let value = accumulation.peek(inHigh: inHigh, inLow: inLow, inClose: inClose, inVolume: inVolume, index: index)
+        return fast.next(value) - slow.next(value)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double? {
+        let value = accumulation.update(inHigh: inHigh, inLow: inLow, inClose: inClose, inVolume: inVolume, index: index)!
+        if index == 0 {
+            fast.value = value
+            slow.value = value
+            return nil
+        }
+        let result = fast.advance(value) - slow.advance(value)
+        return index >= lookback ? result : nil
+    }
+}

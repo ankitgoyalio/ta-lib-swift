@@ -1,0 +1,5 @@
+enum NegativeVolume: VolumeIndexDirection {
+    static func matches(_ volume: Double, previous: Double) -> Bool { volume < previous }
+}
+
+typealias NVIKernel = VolumeIndex<NegativeVolume>

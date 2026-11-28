@@ -1,0 +1,5 @@
+enum PositiveVolume: VolumeIndexDirection {
+    static func matches(_ volume: Double, previous: Double) -> Bool { volume > previous }
+}
+
+typealias PVIKernel = VolumeIndex<PositiveVolume>

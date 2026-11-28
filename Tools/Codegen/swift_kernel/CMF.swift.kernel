@@ -1,0 +1,56 @@
+// The pinned circular-buffer path removes the outgoing money flow and
+// volume before adding the current bar. A dead window resets both sums.
+struct CMFKernel: Sendable {
+    private struct Contribution: Sendable {
+        let flow: Double
+        let volume: Double
+    }
+
+    private var history: RollingWindow<Contribution>
+    private var flow = 0.0
+    private var volume = 0.0
+    private var zeroRun = 0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        history = RollingWindow(capacity: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        inVolume: [Double], optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        return replayVolume(range: range, lookback: optInTimePeriod - 1) { bar, index in
+            kernel.update(inHigh: inHigh[bar], inLow: inLow[bar], inClose: inClose[bar],
+                          inVolume: inVolume[bar], index: index)
+        }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double {
+        let incoming = contribution(high: inHigh, low: inLow, close: inClose, volume: inVolume)
+        let (flow, volume, _) = next(incoming)
+        return volume > 0 ? flow / volume : 0
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double? {
+        let incoming = contribution(high: inHigh, low: inLow, close: inClose, volume: inVolume)
+        (flow, volume, zeroRun) = next(incoming)
+        history.append(incoming)
+        guard history.count == history.capacity else { return nil }
+        return volume > 0 ? flow / volume : 0
+    }
+
+    private func contribution(high: Double, low: Double, close: Double, volume: Double) -> Contribution {
+        Contribution(flow: ADKernel.moneyFlow(high: high, low: low, close: close, volume: volume), volume: volume)
+    }
+
+    private func next(_ incoming: Contribution) -> (Double, Double, Int) {
+        let run = incoming.volume == 0 ? min(zeroRun + 1, history.capacity) : 0
+        if history.count < history.capacity {
+            return (flow + incoming.flow, volume + incoming.volume, run)
+        }
+        if run == history.capacity { return (0, 0, run) }
+        let outgoing = history[0]
+        return (flow - outgoing.flow + incoming.flow, volume - outgoing.volume + incoming.volume, run)
+    }
+}

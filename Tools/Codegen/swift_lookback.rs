@@ -16,7 +16,12 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
                     VarType::Real => "Double",
                     _ => return Err(format!("unsupported Lookback variable type {var_type:?}")),
                 };
-                source.push_str(&format!("{indent}let {name}: {ty}"));
+                let binding = if usize::from(init.is_some()) + writes(statements, name) > 1 {
+                    "var"
+                } else {
+                    "let"
+                };
+                source.push_str(&format!("{indent}{binding} {name}: {ty}"));
                 if let Some(value) = init {
                     source.push_str(&format!(" = {}", expression(value, helpers)?));
                 }
@@ -43,6 +48,16 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
     Ok(source)
 }
 
+fn writes(statements: &[Statement], name: &str) -> usize {
+    statements.iter().map(|statement| match statement {
+        Statement::Assign { target: Expr::Var(target), .. } if target == name => 1,
+        Statement::Block { body } => writes(body, name),
+        Statement::If { then_body, else_body, .. } =>
+            writes(then_body, name).max(writes(else_body, name)),
+        _ => 0,
+    }).sum()
+}
+
 fn expression(value: &Expr, helpers: &HelperRegistry) -> Result<String, String> {
     crate::pointwise::expression(&bind_settings(value, helpers)?)
 }
@@ -56,7 +71,7 @@ fn bind_settings(value: &Expr, helpers: &HelperRegistry) -> Result<Expr, String>
                 .collect::<Result<Vec<_>, _>>()?.join(", ");
             Expr::Var(format!("resolved{child}Lookback({arguments})"))
         },
-        Expr::FuncCall(name, args) if name == "UNSTABLE_PERIOD" => {
+        Expr::FuncCall(name, args) if matches!(name.as_str(), "UNSTABLE_PERIOD" | "UNSTABLE_AUTO") => {
             let Some(Expr::Var(id)) = args.first() else {
                 return Err("expected an unstable-period ID".into());
             };
@@ -68,7 +83,8 @@ fn bind_settings(value: &Expr, helpers: &HelperRegistry) -> Result<Expr, String>
             };
             let count4 = expression(count4, helpers)?;
             let count8 = expression(count8, helpers)?;
-            Expr::Var(format!("resolvedStabilization(for: .{member}, precision4: {count4}, precision8: {count8})"))
+            let method = if name == "UNSTABLE_AUTO" { "resolvedAutomaticStabilization" } else { "resolvedStabilization" };
+            Expr::Var(format!("{method}(for: .{member}, precision4: {count4}, precision8: {count8})"))
         },
         Expr::Var(name) => crate::swift_kernel::candle::setting_property(name, "avgPeriod")
             .map_or_else(|| value.clone(), |setting| Expr::Var(format!("candleSettings.{setting}.averagePeriod"))),

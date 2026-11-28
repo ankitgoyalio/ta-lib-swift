@@ -1,0 +1,39 @@
+// The pinned baseline excludes the current bar. Division by a zero
+// baseline deliberately follows IEEE 754.
+struct RVOLKernel: Sendable {
+    private var history: RollingWindow<Double>
+    private var total = 0.0
+    private var zeroRun = 0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        history = RollingWindow(capacity: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inVolume: [Double], optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        return replayVolume(range: range, lookback: optInTimePeriod) { bar, index in
+            kernel.update(inVolume: inVolume[bar], index: index)
+        }
+    }
+
+    func peek(inVolume: Double, index: Int) -> Double {
+        inVolume / (total / Double(history.capacity))
+    }
+
+    mutating func update(inVolume: Double, index: Int) -> Double? {
+        zeroRun = inVolume == 0 ? min(zeroRun + 1, history.capacity) : 0
+        let result: Double?
+        if history.count == history.capacity {
+            result = peek(inVolume: inVolume, index: index)
+            total -= history[0]
+        } else {
+            result = nil
+        }
+        total += inVolume
+        if zeroRun == history.capacity { total = 0 }
+        history.append(inVolume)
+        return result
+    }
+}

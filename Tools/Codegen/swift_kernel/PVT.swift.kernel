@@ -1,0 +1,27 @@
+// The pinned cumulative body anchors the previous close at the range start.
+struct PVTKernel: Sendable {
+    private var previousClose = 0.0
+    private var value = 0.0
+
+    init(context: CalculationContext) {}
+
+    static func batch(
+        context: CalculationContext, inClose: [Double], inVolume: [Double], range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context)
+        return replayVolume(range: range, lookback: 0) { bar, index in
+            kernel.update(inClose: inClose[bar], inVolume: inVolume[bar], index: index)
+        }
+    }
+
+    func peek(inClose: Double, inVolume: Double, index: Int) -> Double {
+        guard previousClose != 0 else { return value }
+        return value + ((inClose - previousClose) / previousClose) * inVolume
+    }
+
+    mutating func update(inClose: Double, inVolume: Double, index: Int) -> Double? {
+        value = peek(inClose: inClose, inVolume: inVolume, index: index)
+        previousClose = inClose
+        return value
+    }
+}

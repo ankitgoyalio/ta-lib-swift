@@ -1,0 +1,82 @@
+// The pinned body anchors trend and range one bar before the first volume
+// force. Both force averages and the signal seed directly on that next bar.
+struct KVOKernel: Sendable {
+    private let lookback: Int
+    private var fast: EMAState
+    private var slow: EMAState
+    private var signal: EMAState
+    private var previousPrice = 0.0
+    private var previousRange = 0.0
+    private var trend = 1.0
+    private var cumulativeRange = 0.0
+
+    init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int, optInSignalPeriod: Int) {
+        lookback = context.resolvedKVOLookback(optInFastPeriod, optInSlowPeriod, optInSignalPeriod)
+        fast = EMAState(period: optInFastPeriod)
+        slow = EMAState(period: optInSlowPeriod)
+        signal = EMAState(period: optInSignalPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        inVolume: [Double], optInFastPeriod: Int, optInSlowPeriod: Int, optInSignalPeriod: Int,
+        range: ClosedRange<Int>
+    ) -> KVOBatchValues {
+        var kernel = Self(context: context, optInFastPeriod: optInFastPeriod,
+                          optInSlowPeriod: optInSlowPeriod, optInSignalPeriod: optInSignalPeriod)
+        let seed = range.lowerBound - kernel.lookback
+        var values: [Double] = []
+        var signals: [Double] = []
+        values.reserveCapacity(range.count)
+        signals.reserveCapacity(range.count)
+        for bar in seed...range.upperBound {
+            if let result = kernel.update(inHigh: inHigh[bar], inLow: inLow[bar], inClose: inClose[bar],
+                                          inVolume: inVolume[bar], index: bar - seed) {
+                values.append(result.kvo)
+                signals.append(result.signal)
+            }
+        }
+        return KVOBatchValues(kvo: values, signal: signals)
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> KVOValue {
+        var candidate = self
+        return candidate.update(inHigh: inHigh, inLow: inLow, inClose: inClose, inVolume: inVolume, index: index)!
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> KVOValue? {
+        let price = inHigh + inLow + inClose
+        let range = inHigh - inLow
+        defer {
+            previousPrice = price
+            previousRange = range
+        }
+        guard index > 0 else { return nil }
+
+        let nextTrend: Double
+        if price > previousPrice {
+            nextTrend = 1
+        } else if price < previousPrice {
+            nextTrend = -1
+        } else {
+            nextTrend = trend
+        }
+        if index == 1 || nextTrend != trend {
+            cumulativeRange = previousRange + range
+        } else {
+            cumulativeRange += range
+        }
+        trend = nextTrend
+        let force = cumulativeRange == 0 ? 0 : inVolume * abs(2 * (range / cumulativeRange) - 1) * 100 * trend
+
+        if index == 1 {
+            fast.value = force
+            slow.value = force
+            signal.value = fast.value - slow.value
+            return nil
+        }
+        let value = fast.advance(force) - slow.advance(force)
+        let trigger = signal.advance(value)
+        return index >= lookback ? KVOValue(kvo: value, signal: trigger) : nil
+    }
+}
