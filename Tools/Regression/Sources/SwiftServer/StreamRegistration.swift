@@ -989,6 +989,48 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "HT_DCPERIOD": StreamBinding(
+        unstableFunction: .htDcperiod,
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.ht_dcperiodLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openHT_DCPERIOD(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openHT_DCPERIOD(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openHT_DCPERIODAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "HT_PHASOR": StreamBinding(
+        unstableFunction: .htPhasor,
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.ht_phasorLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openHT_PHASOR(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openHT_PHASOR(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openHT_PHASORAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values.inPhase), .real(values.quadrature)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: HT_PHASORValue) in [.real(value.inPhase), .real(value.quadrature)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
     "KURTOSIS": StreamBinding(
         comparison: .exact,
         lookback: { context, fields in
@@ -1682,6 +1724,50 @@ let streamRegistration: [String: StreamBinding] = [
             try leg.checkShortHistory { _ = try context.openSUM(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openSUM(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openSUMAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "SWAK_2PHP": StreamBinding(
+        unstableFunction: .swak2php,
+        comparison: .transcendental,
+        lookback: { context, fields in
+            try context.swak_2phpLookback(period: try fields.integer("optInTimePeriod", default: 20))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            try leg.checkShortHistory { _ = try context.openSWAK_2PHP(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openSWAK_2PHP(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openSWAK_2PHPAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "SWAK_HP": StreamBinding(
+        unstableFunction: .swakHp,
+        comparison: .transcendental,
+        lookback: { context, fields in
+            try context.swak_hpLookback(period: try fields.integer("optInTimePeriod", default: 20))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            try leg.checkShortHistory { _ = try context.openSWAK_HP(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openSWAK_HP(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openSWAK_HPAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
                 stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
                 fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,

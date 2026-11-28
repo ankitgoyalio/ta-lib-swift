@@ -1,0 +1,29 @@
+struct SWAK_2PHPKernel: CycleKernel {
+    let lookback: Int
+    private var filter: TwoPoleFilter
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        lookback = context.resolvedSWAK_2PHPLookback(optInTimePeriod)
+        let alpha = TwoPoleFilter.alpha(period: optInTimePeriod)
+        let remaining = 1 - alpha
+        let gain = 1 - alpha / 2
+        filter = TwoPoleFilter(
+            inputGain: gain * gain, firstFeedback: 2 * remaining,
+            secondFeedback: -(remaining * remaining), passesConstant: false
+        )
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        return kernel.replay(inReal, range: range)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let output = filter.update(inReal, index: index) { newest, previous, older in
+            (newest - 2 * previous) + older
+        }
+        return index >= lookback ? output : nil
+    }
+}

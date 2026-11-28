@@ -1,0 +1,26 @@
+struct HT_PHASORKernel: CycleKernel {
+    let lookback: Int
+    private var transform = HilbertTransform(firstTransformIndex: 12)
+
+    init(context: CalculationContext) {
+        lookback = context.resolvedHT_PHASORLookback()
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], range: ClosedRange<Int>) -> HT_PHASORBatchValues {
+        var kernel = Self(context: context)
+        var inPhase: [Double] = []
+        var quadrature: [Double] = []
+        inPhase.reserveCapacity(range.count)
+        quadrature.reserveCapacity(range.count)
+        kernel.replay(inReal, range: range) {
+            inPhase.append($0.inPhase)
+            quadrature.append($0.quadrature)
+        }
+        return HT_PHASORBatchValues(inPhase: inPhase, quadrature: quadrature)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> HT_PHASORValue? {
+        guard let sample = transform.update(price: inReal, index: index), index >= lookback else { return nil }
+        return HT_PHASORValue(inPhase: sample.inPhase, quadrature: sample.quadrature)
+    }
+}

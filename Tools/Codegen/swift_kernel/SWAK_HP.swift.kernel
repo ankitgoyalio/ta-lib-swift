@@ -1,0 +1,30 @@
+struct SWAK_HPKernel: CycleKernel {
+    let lookback: Int
+    private let inputGain: Double
+    private let feedback: Double
+    private var previousInput = 0.0
+    private var previousOutput = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        lookback = context.resolvedSWAK_HPLookback(optInTimePeriod)
+        let halfAngle = Double.pi / Double(optInTimePeriod)
+        let sine = sin(halfAngle)
+        let alpha = 2 * sine * (cos(halfAngle) - sine) / (1 - 2 * sine * sine)
+        inputGain = 1 - alpha / 2
+        feedback = 1 - alpha
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        return kernel.replay(inReal, range: range)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        if index == 0 { previousInput = inReal }
+        previousOutput = (inputGain * (inReal - previousInput)).addingProduct(feedback, previousOutput)
+        previousInput = inReal
+        return index >= lookback ? previousOutput : nil
+    }
+}
