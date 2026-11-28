@@ -1,3 +1,4 @@
+pub mod candle;
 pub mod cdldoji;
 
 use std::fmt::Write;
