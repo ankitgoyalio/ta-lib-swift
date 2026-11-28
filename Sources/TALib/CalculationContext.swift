@@ -33,14 +33,21 @@ public struct CalculationContext: Sendable {
         stabilizationSettings[function] ?? .none
     }
 
-    func resolvedAutomaticOffset(for function: UnstableFunction, offset: Int) -> Int {
-        resolvedStabilization(for: function, precision4: offset, precision8: offset)
-            - resolvedStabilization(for: function, precision4: 0, precision8: 0)
-    }
-
     func resolvedStabilization(
         for function: UnstableFunction, precision4: @autoclosure () -> Int, precision8: @autoclosure () -> Int
     ) -> Int {
         stabilization(for: function).resolve(precision4: precision4(), precision8: precision8())
+    }
+
+    // Composed lookbacks can add an automatic offset to a child's
+    // stabilization without counting fixed bars twice.
+    func resolvedAutomaticStabilization(
+        for function: UnstableFunction, precision4: @autoclosure () -> Int, precision8: @autoclosure () -> Int
+    ) -> Int {
+        switch stabilization(for: function).mode {
+        case .bars: 0
+        case .automaticPrecision4: precision4()
+        case .automaticPrecision8: precision8()
+        }
     }
 }

@@ -1,0 +1,39 @@
+// The pinned cumulative body starts at the requested anchor and carries the
+// last value whenever total volume is nonpositive.
+struct VWAPKernel: Sendable {
+    private var weightedPrice = 0.0
+    private var volume = 0.0
+    private var average = 0.0
+
+    init(context: CalculationContext) {}
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        inClose: [Double], inVolume: [Double], range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context)
+        return replayVolume(range: range, lookback: 0) { bar, index in
+            kernel.update(inHigh: inHigh[bar], inLow: inLow[bar], inClose: inClose[bar],
+                          inVolume: inVolume[bar], index: index)
+        }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double {
+        var candidate = self
+        return candidate.advance(high: inHigh, low: inLow, close: inClose, volume: inVolume)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double? {
+        advance(high: inHigh, low: inLow, close: inClose, volume: inVolume)
+    }
+
+    private mutating func advance(high: Double, low: Double, close: Double, volume incoming: Double) -> Double {
+        let typicalPrice = (high + low + close) / 3
+        if typicalPrice.isFinite {
+            weightedPrice += typicalPrice * incoming
+            volume += incoming
+        }
+        if volume > 0 { average = weightedPrice / volume }
+        return average
+    }
+}

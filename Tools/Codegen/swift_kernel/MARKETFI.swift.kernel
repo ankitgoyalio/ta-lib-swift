@@ -1,0 +1,23 @@
+// The pinned stateless Loop guards exact zero before dividing by volume.
+struct MARKETFIKernel: Sendable {
+    init(context: CalculationContext) {}
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inVolume: [Double],
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        range.map { evaluate(high: inHigh[$0], low: inLow[$0], volume: inVolume[$0]) }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inVolume: Double, index: Int) -> Double {
+        Self.evaluate(high: inHigh, low: inLow, volume: inVolume)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inVolume: Double, index: Int) -> Double? {
+        peek(inHigh: inHigh, inLow: inLow, inVolume: inVolume, index: index)
+    }
+
+    private static func evaluate(high: Double, low: Double, volume: Double) -> Double {
+        volume == 0 ? 0 : (high - low) / volume
+    }
+}

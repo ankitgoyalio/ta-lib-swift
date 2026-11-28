@@ -16,7 +16,11 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
                     VarType::Real => "Double",
                     _ => return Err(format!("unsupported Lookback variable type {var_type:?}")),
                 };
-                let binding = if assigned_in_branch(statements, name, false) { "var" } else { "let" };
+                let binding = if usize::from(init.is_some()) + writes(statements, name) > 1 {
+                    "var"
+                } else {
+                    "let"
+                };
                 source.push_str(&format!("{indent}{binding} {name}: {ty}"));
                 if let Some(value) = init {
                     source.push_str(&format!(" = {}", expression(value, helpers)?));
@@ -44,16 +48,14 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
     Ok(source)
 }
 
-// Local variables assigned conditionally can be initialized on the main
-// path and then updated inside a branch.
-fn assigned_in_branch(statements: &[Statement], name: &str, in_branch: bool) -> bool {
-    statements.iter().any(|statement| match statement {
-        Statement::Assign { target: Expr::Var(target), .. } => in_branch && target == name,
+fn writes(statements: &[Statement], name: &str) -> usize {
+    statements.iter().map(|statement| match statement {
+        Statement::Assign { target: Expr::Var(target), .. } if target == name => 1,
+        Statement::Block { body } => writes(body, name),
         Statement::If { then_body, else_body, .. } =>
-            assigned_in_branch(then_body, name, true) || assigned_in_branch(else_body, name, true),
-        Statement::Block { body } => assigned_in_branch(body, name, in_branch),
-        _ => false,
-    })
+            writes(then_body, name).max(writes(else_body, name)),
+        _ => 0,
+    }).sum()
 }
 
 fn expression(value: &Expr, helpers: &HelperRegistry) -> Result<String, String> {
@@ -69,7 +71,7 @@ fn bind_settings(value: &Expr, helpers: &HelperRegistry) -> Result<Expr, String>
                 .collect::<Result<Vec<_>, _>>()?.join(", ");
             Expr::Var(format!("resolved{child}Lookback({arguments})"))
         },
-        Expr::FuncCall(name, args) if name == "UNSTABLE_PERIOD" => {
+        Expr::FuncCall(name, args) if matches!(name.as_str(), "UNSTABLE_PERIOD" | "UNSTABLE_AUTO") => {
             let Some(Expr::Var(id)) = args.first() else {
                 return Err("expected an unstable-period ID".into());
             };
@@ -81,16 +83,8 @@ fn bind_settings(value: &Expr, helpers: &HelperRegistry) -> Result<Expr, String>
             };
             let count4 = expression(count4, helpers)?;
             let count8 = expression(count8, helpers)?;
-            Expr::Var(format!("resolvedStabilization(for: .{member}, precision4: {count4}, precision8: {count8})"))
-        },
-        Expr::FuncCall(name, args) if name == "UNSTABLE_AUTO" => {
-            let [Expr::Var(id), offset] = args.as_slice() else {
-                return Err("expected an unstable-period ID and automatic offset".into());
-            };
-            let id = id.strip_prefix("FUNC_UNST_").ok_or("invalid unstable-period ID")?;
-            let member = unstable_member(id);
-            let offset = expression(offset, helpers)?;
-            Expr::Var(format!("resolvedAutomaticOffset(for: .{member}, offset: {offset})"))
+            let method = if name == "UNSTABLE_AUTO" { "resolvedAutomaticStabilization" } else { "resolvedStabilization" };
+            Expr::Var(format!("{method}(for: .{member}, precision4: {count4}, precision8: {count8})"))
         },
         Expr::Var(name) => crate::swift_kernel::candle::setting_property(name, "avgPeriod")
             .map_or_else(|| value.clone(), |setting| Expr::Var(format!("candleSettings.{setting}.averagePeriod"))),

@@ -1,0 +1,42 @@
+// The pinned derived-value ring excludes the anchor bar and smooths the
+// raw movement using SMA's add, snapshot, subtract order.
+struct EMVKernel: Sendable {
+    private let divisor: Double
+    private var previousMid = 0.0
+    private var average: SMAKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInVolumeDivisor: Double) {
+        divisor = optInVolumeDivisor
+        average = SMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inVolume: [Double],
+        optInTimePeriod: Int, optInVolumeDivisor: Double, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInVolumeDivisor: optInVolumeDivisor)
+        return replayVolume(range: range, lookback: optInTimePeriod) { bar, index in
+            kernel.update(inHigh: inHigh[bar], inLow: inLow[bar], inVolume: inVolume[bar], index: index)
+        }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inVolume: Double, index: Int) -> Double {
+        let mid = (inHigh + inLow) / 2
+        let movement = raw(mid: mid, spread: inHigh - inLow, volume: inVolume)
+        return average.peek(inReal: movement, index: index - 1)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inVolume: Double, index: Int) -> Double? {
+        let mid = (inHigh + inLow) / 2
+        defer { previousMid = mid }
+        guard index > 0 else { return nil }
+        let movement = raw(mid: mid, spread: inHigh - inLow, volume: inVolume)
+        return average.update(inReal: movement, index: index - 1)
+    }
+
+    private func raw(mid: Double, spread: Double, volume: Double) -> Double {
+        guard spread != 0 else { return 0 }
+        let boxRatio = (volume / divisor) / spread
+        return boxRatio == 0 ? 0 : (mid - previousMid) / boxRatio
+    }
+}

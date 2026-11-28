@@ -22,7 +22,7 @@ extension CalculationContext {
     }
 
     func resolvedCKSPLookback(_ optInTimePeriod: Int, _ optInMultiplier: Double, _ optInStopPeriod: Int) -> Int {
-        return (((resolvedATRLookback(optInTimePeriod) + optInStopPeriod) - 1) + resolvedAutomaticOffset(for: .atr, offset: (optInStopPeriod - 1)))
+        return (((resolvedATRLookback(optInTimePeriod) + optInStopPeriod) - 1) + resolvedAutomaticStabilization(for: .atr, precision4: (optInStopPeriod - 1), precision8: (optInStopPeriod - 1)))
     }
 
     public func ckspDisplayShift(period optInTimePeriod: Int = 10, multiplier optInMultiplier: Double = 1.0, stopPeriod optInStopPeriod: Int = 9) throws -> Int {
