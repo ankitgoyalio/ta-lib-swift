@@ -137,7 +137,14 @@ pub fn capture(model: &StreamModel<'_>, render: impl Fn(&Expr) -> String) -> Str
                 |derived| render(&streaming::derived_fill_value(derived, "bar")),
             );
             if ring.back == 0 {
-                writeln!(source, "        {buf} = ((historyCount - {cap})..<historyCount).map {{ bar in {value} }}").unwrap();
+                // Zero-lag transitions prewrite the current measurement into slot 0.
+                // Match C's one-slot allocation while leaving logical capacity at zero.
+                let empty = if ring.lag_ge1 {
+                    String::new()
+                } else {
+                    format!("{cap} == 0 ? [0] : ")
+                };
+                writeln!(source, "        {buf} = {empty}((historyCount - {cap})..<historyCount).map {{ bar in {value} }}").unwrap();
             } else {
                 writeln!(
                     source,

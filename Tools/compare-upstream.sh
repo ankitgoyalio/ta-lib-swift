@@ -64,3 +64,11 @@ cd "$build/bin"
 for function in $functions; do
     ./ta_regtest --codegen --language=swift --function="$function" --seed=42
 done
+
+candles=$(printf '%s\n' "$functions" | awk '/^CDL/')
+if [ -n "$candles" ]; then
+    # Selected canonical identifiers are separate arguments.
+    # shellcheck disable=SC2086
+    python3 "$root/Tools/Regression/compare-candle-scenarios.py" \
+        "$staging" "$build/libta-lib.a" "$build/bin/ta_codegen_serve_swift" $candles
+fi

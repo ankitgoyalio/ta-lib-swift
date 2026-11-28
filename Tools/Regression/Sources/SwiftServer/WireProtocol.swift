@@ -70,6 +70,8 @@ struct Parameters: Decodable {
     var inLow: HexSeries?
     var inClose: HexSeries?
     var candleLegs: Int?
+    var candleSettings: [CandleSettingField]?
+    var candleScenario: [String]?
     var optInTimePeriod: Int?
     var optInFastPeriod: Int?
     var optInSlowPeriod: Int?

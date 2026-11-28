@@ -138,8 +138,18 @@ pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
     let throws = if options.is_empty() { "" } else { " throws" };
     let check = if options.is_empty() { "" } else { "try " };
     let lookback = match function.lookback.as_ref() {
-        Some(LookbackExpr::Code(body)) => match body.iter().filter(|s| !matches!(s, Statement::Comment(_))).collect::<Vec<_>>().as_slice() {
-            [Statement::Return { value: Some(expr) }] => crate::pointwise::expression(expr)?,
+        Some(LookbackExpr::Code(body)) => match body.iter().filter(|statement| match statement {
+            Statement::Comment(_) => false,
+            Statement::Block { body } => !body.is_empty(),
+            _ => true,
+        }).collect::<Vec<_>>().as_slice() {
+            [Statement::Return { value: Some(expr) }] => {
+                if function.is_candlestick() {
+                    crate::swift_kernel::candle_kernel::lookback(function, body, expr)
+                } else {
+                    crate::pointwise::expression(expr)?
+                }
+            },
             _ => return Err("unsupported Lookback body".into()),
         },
         _ => return Err("unsupported Lookback declaration".into()),
@@ -184,13 +194,22 @@ pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
     writeln!(source, "    private func seed{name}(\n        {}{public_options}emit: ({value}) -> Void\n    ) throws -> {stream} {{", signature_inputs(true)).unwrap();
     writeln!(source, "        let lookback = {check}{method}Lookback({options_call})\n        _ = {}", range_check("nil")).unwrap();
     source.push_str(&finite_checks);
-    writeln!(source, "        try Validation.history(count: {primary}.count, lookback: lookback)\n        var kernel = {kernel}(context: self{})\n        var last: {value}?\n        for index in {primary}.indices {{\n            let value = kernel.update({kernel_bar_inputs}index: index)\n            if index >= lookback, let value {{\n                last = value\n                emit(value)\n            }}\n        }}\n        return {stream}(kernel: kernel, lookback: lookback, nextIndex: {primary}.count, value: last!)\n    }}\n}}\n", if kernel_options.is_empty() { String::new() } else { format!(", {}", kernel_options.trim_end_matches(", ")) }).unwrap();
+    writeln!(source, "        try Validation.history(count: {primary}.count, lookback: lookback)").unwrap();
+    let update_result = if function.is_candlestick() {
+        writeln!(source, "        var last: {value}?\n        let kernel = {kernel}.open(context: self, {kernel_batch_inputs}{kernel_options}range: lookback...({primary}.count - 1)) {{ value in\n            last = value\n            emit(value)\n        }}").unwrap();
+        ""
+    } else {
+        let initial_options = if kernel_options.is_empty() { String::new() } else { format!(", {}", kernel_options.trim_end_matches(", ")) };
+        writeln!(source, "        var kernel = {kernel}(context: self{initial_options})\n        var last: {value}?\n        for index in {primary}.indices {{\n            let value = kernel.update({kernel_bar_inputs}index: index)\n            if index >= lookback, let value {{\n                last = value\n                emit(value)\n            }}\n        }}").unwrap();
+        "!"
+    };
+    writeln!(source, "        return {stream}(kernel: kernel, lookback: lookback, nextIndex: {primary}.count, value: last!)\n    }}\n}}\n").unwrap();
 
     writeln!(source, "public struct {stream}: Sendable {{\n    private var kernel: {kernel}\n    private let lookback: Int\n    private var nextIndex: Int\n    public private(set) var value: {value}\n\n    fileprivate init(kernel: {kernel}, lookback: Int, nextIndex: Int, value: {value}) {{\n        self.kernel = kernel\n        self.lookback = lookback\n        self.nextIndex = nextIndex\n        self.value = value\n    }}\n\n    public var outputRange: ClosedRange<Int> {{ lookback...(nextIndex - 1) }}").unwrap();
     let scalar_validation = format!("        guard nextIndex <= Validation.maxIndex else {{ throw CalculationError.invalidEndIndex(nextIndex) }}\n{}",
         sig.inputs.iter().filter(|i| i.kind == "real").map(|i| format!("        try Validation.finite({}, series: {:?}, index: nextIndex)\n", i.name, i.name)).collect::<String>());
     writeln!(source, "\n    public func peek({scalar_inputs}) throws -> {value} {{\n{scalar_validation}        return kernel.peek({kernel_scalar_inputs}index: nextIndex)\n    }}").unwrap();
-    writeln!(source, "\n    @discardableResult\n    public mutating func update({scalar_inputs}) throws -> {value} {{\n{scalar_validation}        value = kernel.update({kernel_scalar_inputs}index: nextIndex)!\n        nextIndex += 1\n        return value\n    }}\n}}\n").unwrap();
+    writeln!(source, "\n    @discardableResult\n    public mutating func update({scalar_inputs}) throws -> {value} {{\n{scalar_validation}        value = kernel.update({kernel_scalar_inputs}index: nextIndex){update_result}\n        nextIndex += 1\n        return value\n    }}\n}}\n").unwrap();
 
     writeln!(source, "extension FunctionDefinition {{\n    static let {swift_method} = FunctionDefinition(\n        metadata: FunctionMetadata(\n            identifier: {name:?}, group: {:?}, name: {:?},", function.group, row.hint).unwrap();
     for (label, fields) in [("inputs", &sig.inputs), ("outputs", &sig.outputs)] {

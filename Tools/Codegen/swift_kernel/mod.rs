@@ -1,4 +1,6 @@
 pub mod candle;
+pub mod candle_kernel;
+mod candle_stream;
 pub mod cdldoji;
 
 use std::fmt::Write;

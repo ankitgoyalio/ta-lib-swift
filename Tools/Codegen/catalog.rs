@@ -90,7 +90,12 @@ fn emit(
     if path.is_file() {
         source.push_str(&fs::read_to_string(path).map_err(|error| error.to_string())?);
     } else if let StreamPlan::Loop(model) = plan {
-        source.push_str(&crate::pointwise::emit(function, model, helpers)?);
+        let kernel = if function.is_candlestick() {
+            crate::swift_kernel::candle_kernel::emit(function, model)?
+        } else {
+            crate::pointwise::emit(function, model, helpers)?
+        };
+        source.push_str(&kernel);
     } else {
         return Err("no lowering for this stream plan".into());
     }

@@ -8,6 +8,7 @@ struct StreamBinding: Sendable {
 }
 
 func catalogBatch(_ identifier: String, _ request: Request) throws -> [String: Any] {
+    let context = try request.params.calculationContext()
     let metadata = try require(context.metadata(for: identifier))
     let start = try require(request.params.startIdx)
     let end = try require(request.params.endIdx)
