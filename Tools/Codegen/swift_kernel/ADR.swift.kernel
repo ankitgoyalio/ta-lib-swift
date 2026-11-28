@@ -1,0 +1,32 @@
+// The pinned ADR recurrence is SMA over the per-bar high-low spread.
+struct ADRKernel: Sendable {
+    private var average: SMAKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        average = SMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - (optInTimePeriod - 1)
+        var average = SMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+        var output: [Double] = []
+        output.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = average.update(inReal: inHigh[index] - inLow[index], index: index - seed) {
+                output.append(value)
+            }
+        }
+        return output
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> Double {
+        average.peek(inReal: inHigh - inLow, index: index)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> Double? {
+        average.update(inReal: inHigh - inLow, index: index)
+    }
+}

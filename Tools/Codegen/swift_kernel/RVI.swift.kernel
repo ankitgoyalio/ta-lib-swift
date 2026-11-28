@@ -1,0 +1,73 @@
+// The pinned RVI deviation follows VAR's shifted sums and reseed schedule.
+// Both Wilder legs seed from the same first deviation and advance together.
+struct RVIKernel: Sendable {
+    private var deviation: STDDEVKernel
+    private let lookback: Int
+    private let seedEnd: Int
+    private let period: Double
+    private let beta: Double
+    private let alpha: Double
+    private var previous = 0.0
+    private var up = 0.0
+    private var down = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInStdDevPeriod: Int) {
+        deviation = STDDEVKernel(context: context, optInTimePeriod: optInStdDevPeriod, optInNbDev: 1)
+        lookback = context.resolvedRVILookback(optInTimePeriod, optInStdDevPeriod)
+        seedEnd = (optInStdDevPeriod - 1) + (optInTimePeriod - 1)
+        period = Double(optInTimePeriod)
+        beta = Double(optInTimePeriod - 1) / period
+        alpha = 1 - beta
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        optInStdDevPeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInStdDevPeriod: optInStdDevPeriod)
+        let seed = range.lowerBound - kernel.lookback
+        var output: [Double] = []
+        output.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                output.append(value)
+            }
+        }
+        return output
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        let sigma = deviation.peek(inReal: inReal, index: index)
+        let (nextUp, nextDown) = smoothed(sigma: sigma, delta: inReal - previous)
+        return Self.value(up: nextUp, down: nextDown)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let delta = inReal - previous
+        previous = inReal
+        guard let sigma = deviation.update(inReal: inReal, index: index) else { return nil }
+        if index <= seedEnd {
+            if delta > 0 { up += sigma }
+            else if delta < 0 { down += sigma }
+            if index == seedEnd {
+                up /= period
+                down /= period
+            }
+        } else {
+            (up, down) = smoothed(sigma: sigma, delta: delta)
+        }
+        return index >= lookback ? Self.value(up: up, down: down) : nil
+    }
+
+    private func smoothed(sigma: Double, delta: Double) -> (Double, Double) {
+        let upValue = delta > 0 ? sigma : 0
+        let downValue = delta < 0 ? sigma : 0
+        return ((alpha * upValue).addingProduct(beta, up),
+                (alpha * downValue).addingProduct(beta, down))
+    }
+
+    private static func value(up: Double, down: Double) -> Double {
+        let total = up + down
+        return total == 0 ? 50 : 100 * (up / total)
+    }
+}

@@ -1,0 +1,41 @@
+// The pinned spread EMA starts one ROC lag before the first public output.
+struct CVIKernel: Sendable {
+    private let averageLookback: Int
+    private let lookback: Int
+    private var average: EMAKernel
+    private var change: ROCPKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInROCPeriod: Int) {
+        averageLookback = context.resolvedEMALookback(optInTimePeriod)
+        lookback = context.resolvedCVILookback(optInTimePeriod, optInROCPeriod)
+        average = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+        change = ROCPKernel(context: context, optInTimePeriod: optInROCPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInTimePeriod: Int, optInROCPeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInROCPeriod: optInROCPeriod)
+        let seed = range.lowerBound - kernel.lookback
+        var output: [Double] = []
+        output.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], index: index - seed) {
+                output.append(value)
+            }
+        }
+        return output
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> Double {
+        let smoothed = average.peek(inReal: inHigh - inLow, index: index)
+        return 100 * change.peek(inReal: smoothed, index: index - averageLookback)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> Double? {
+        guard let smoothed = average.update(inReal: inHigh - inLow, index: index),
+              let value = change.update(inReal: smoothed, index: index - averageLookback) else { return nil }
+        return 100 * value
+    }
+}

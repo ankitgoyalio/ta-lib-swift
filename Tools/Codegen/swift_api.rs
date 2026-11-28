@@ -86,7 +86,7 @@ impl Signature {
                 _ => return Err(format!("unsupported parameter domain for {}", option.param_name)),
             };
             let suffix = option.param_name.strip_prefix("optIn").unwrap_or(&option.param_name);
-            let label = if suffix == "TimePeriod" { "period".into() } else if suffix == "ATRPeriod" { "atrPeriod".into() } else if suffix == "MAType" { "maType".into() } else if suffix == "CMOPeriod" { "cmoPeriod".into() } else { lower_first(suffix) };
+            let label = if suffix == "TimePeriod" { "period".into() } else if suffix == "ATRPeriod" { "atrPeriod".into() } else if suffix == "MAType" { "maType".into() } else if suffix == "CMOPeriod" { "cmoPeriod".into() } else if suffix == "ROCPeriod" { "rocPeriod".into() } else { lower_first(suffix) };
             options.push(OptionParameter {
                 name: option.param_name.clone(), label, display_name: option.display_name.clone(),
                 kind, ty, default, bounds, default_case,
@@ -223,8 +223,12 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     writeln!(source, "    public func {swift_method}(\n        {}{public_options}range: ClosedRange<Int>? = nil\n    ) throws -> BatchResult<{batch}> {{", signature_inputs(false)).unwrap();
     writeln!(source, "        let lookback = {check}{method}Lookback({options_call})\n        let range = {}", range_check("range")).unwrap();
     source.push_str(&finite_checks);
-    // The child MA can start before the aligned public range in both functions.
-    let requested_start = if name == "BBANDS" { "requestedStart: range.lowerBound, " } else { "" };
+    // These child calculations may start before the aligned public range.
+    let requested_start = if matches!(name.as_str(), "BBANDS" | "BBW" | "PERCENTB") {
+        "requestedStart: range.lowerBound, "
+    } else {
+        ""
+    };
     let kernel_range = if matches!(name.as_str(), "PPO" | "PVO") { "range" } else { "start...range.upperBound" };
     writeln!(source, "        guard let range, range.upperBound >= lookback else {{\n            return BatchResult(outputOffset: nil, values: {empty})\n        }}\n        let start = Swift.max(lookback, range.lowerBound)\n        let values = {kernel}.batch(context: self, {kernel_batch_inputs}{kernel_options}{requested_start}range: {kernel_range})\n        return BatchResult(outputOffset: start, values: values)\n    }}\n").unwrap();
 
