@@ -90,7 +90,7 @@ fn list(parts: impl IntoIterator<Item = String>) -> String {
     if parts.is_empty() { String::new() } else { format!("{parts}, ") }
 }
 
-pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
+pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_registry::HelperRegistry) -> Result<String, String> {
     let sig = Signature::new(row)?;
     let name = &row.name;
     let method = name.to_lowercase();
@@ -137,9 +137,8 @@ pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
     let call_options = list(sig.options.iter().map(|p| format!("{}: {}", p.label, p.name)));
     let throws = if options.is_empty() { "" } else { " throws" };
     let check = if options.is_empty() { "" } else { "try " };
-    let lookback = match (name.as_str(), function.lookback.as_ref()) {
-        ("HA", Some(LookbackExpr::Code(_))) => "        return resolvedStabilization(for: .ha, precision4: (13 * 10 + 8) / 9, precision8: (13 * 19 + 8) / 9)\n".into(),
-        (_, Some(LookbackExpr::Code(body))) => crate::swift_lookback::body(body, "        ")?,
+    let lookback = match function.lookback.as_ref() {
+        Some(LookbackExpr::Code(body)) => crate::swift_lookback::body(body, "        ", helpers)?,
         _ => return Err("unsupported Lookback declaration".into()),
     };
     if function.has_display_shift() {

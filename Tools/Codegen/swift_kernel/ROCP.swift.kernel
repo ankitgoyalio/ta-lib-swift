@@ -1,0 +1,7 @@
+typealias ROCPKernel = RateOfChangeKernel<ROCPFormula>
+
+enum ROCPFormula: RateOfChangeFormula {
+    static func evaluate(_ current: Double, _ previous: Double) -> Double {
+        (current - previous) / previous
+    }
+}

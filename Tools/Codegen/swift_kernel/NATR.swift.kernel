@@ -1,0 +1,39 @@
+// The C Loop shares ATR's recurrence but resolves NATR's stabilization
+// and normalizes at the current close only for periods greater than one.
+struct NATRKernel: Sendable {
+    private let lookback: Int
+    private let period: Int
+    private var average: AverageTrueRangeState
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        lookback = context.resolvedNATRLookback(period)
+        average = AverageTrueRangeState(period: period)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        AverageTrueRangeState.batch(
+            high: inHigh, low: inLow, close: inClose, period: optInTimePeriod,
+            lookback: context.resolvedNATRLookback(optInTimePeriod), range: range,
+            output: { average, index in normalize(average, close: inClose[index], period: optInTimePeriod) }
+        )
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        Self.normalize(average.peek(high: inHigh, low: inLow), close: inClose, period: period)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        let value = average.update(high: inHigh, low: inLow, close: inClose, index: index)
+        guard index >= lookback, let value else { return nil }
+        return Self.normalize(value, close: inClose, period: period)
+    }
+
+    private static func normalize(_ average: Double, close: Double, period: Int) -> Double {
+        if period == 1 { return average }
+        return close == 0 ? 0 : (average / close) * 100
+    }
+}

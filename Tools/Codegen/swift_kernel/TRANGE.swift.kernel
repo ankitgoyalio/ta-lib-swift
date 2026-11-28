@@ -1,0 +1,23 @@
+// The C Loop needs only the preceding close, including for a ranged batch.
+struct TRANGEKernel: Sendable {
+    private var ranges = TrueRangeState()
+
+    init(context: CalculationContext) {}
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        range.map { index in
+            TrueRangeState.value(high: inHigh[index], low: inLow[index], previousClose: inClose[index - 1])
+        }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        ranges.peek(high: inHigh, low: inLow)!
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        ranges.update(high: inHigh, low: inLow, close: inClose)
+    }
+}

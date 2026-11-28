@@ -4,7 +4,6 @@ import TALib
 
 let streamRegistration: [String: StreamBinding] = [
     "ACOS": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.acosLookback()
@@ -25,7 +24,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "ADD": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.addLookback()
@@ -46,8 +44,55 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "ADX": StreamBinding(
+        unstableFunction: .adx,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.adxLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openADX(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openADX(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openADXAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "ADXR": StreamBinding(
+        unstableFunction: .adx,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.adxrLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openADXR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openADXR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openADXRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
     "ASIN": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.asinLookback()
@@ -68,7 +113,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "ATAN": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.atanLookback()
@@ -88,8 +132,31 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "ATR": StreamBinding(
+        unstableFunction: .atr,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.atrLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openATR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openATR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openATRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
     "AVGDEV": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.avgdevLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -111,7 +178,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "AVGPRICE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.avgpriceLookback()
@@ -135,7 +201,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "BETA": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.betaLookback(period: try fields.integer("optInTimePeriod", default: 5))
@@ -158,7 +223,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDL2CROWS": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdl2crowsLookback()
@@ -182,7 +246,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDL3BLACKCROWS": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdl3blackcrowsLookback()
@@ -206,7 +269,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDL3INSIDE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdl3insideLookback()
@@ -230,7 +292,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDL3LINESTRIKE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdl3linestrikeLookback()
@@ -254,7 +315,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDL3OUTSIDE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdl3outsideLookback()
@@ -278,7 +338,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDL3STARSINSOUTH": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdl3starsinsouthLookback()
@@ -302,7 +361,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDL3WHITESOLDIERS": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdl3whitesoldiersLookback()
@@ -326,7 +384,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLABANDONEDBABY": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.cdlabandonedbabyLookback(penetration: try fields.real("optInPenetration", default: 0.3))
@@ -351,7 +408,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLADVANCEBLOCK": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdladvanceblockLookback()
@@ -375,7 +431,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLBELTHOLD": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlbeltholdLookback()
@@ -399,7 +454,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLBREAKAWAY": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlbreakawayLookback()
@@ -423,7 +477,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLCLOSINGMARUBOZU": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlclosingmarubozuLookback()
@@ -447,7 +500,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLCONCEALBABYSWALL": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlconcealbabyswallLookback()
@@ -471,7 +523,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLCOUNTERATTACK": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlcounterattackLookback()
@@ -495,7 +546,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLDARKCLOUDCOVER": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.cdldarkcloudcoverLookback(penetration: try fields.real("optInPenetration", default: 0.5))
@@ -520,7 +570,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLDOJISTAR": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdldojistarLookback()
@@ -544,7 +593,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLDRAGONFLYDOJI": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdldragonflydojiLookback()
@@ -568,7 +616,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLENGULFING": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlengulfingLookback()
@@ -592,7 +639,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLEVENINGDOJISTAR": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.cdleveningdojistarLookback(penetration: try fields.real("optInPenetration", default: 0.3))
@@ -617,7 +663,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLEVENINGSTAR": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.cdleveningstarLookback(penetration: try fields.real("optInPenetration", default: 0.3))
@@ -642,7 +687,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLGAPSIDESIDEWHITE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlgapsidesidewhiteLookback()
@@ -666,7 +710,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLGRAVESTONEDOJI": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlgravestonedojiLookback()
@@ -690,7 +733,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLHAMMER": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlhammerLookback()
@@ -714,7 +756,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CDLHANGINGMAN": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cdlhangingmanLookback()
@@ -738,7 +779,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CEIL": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.ceilLookback()
@@ -759,7 +799,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CORREL": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.correlLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -782,7 +821,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "COS": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.cosLookback()
@@ -803,7 +841,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "COSH": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.coshLookback()
@@ -824,7 +861,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CUMSUM": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cumsumLookback()
@@ -845,7 +881,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "DIV": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.divLookback()
@@ -866,8 +901,31 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "DX": StreamBinding(
+        unstableFunction: .dx,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.dxLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openDX(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openDX(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openDXAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
     "EXP": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.expLookback()
@@ -888,7 +946,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "FLOOR": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.floorLookback()
@@ -909,7 +966,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "HA": StreamBinding(
-        stabilizationFunction: UnstableFunction(rawValue: 25),
+        unstableFunction: .ha,
         comparison: .exact,
         lookback: { context, fields in
             context.haLookback()
@@ -933,7 +990,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "KURTOSIS": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.kurtosisLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -955,7 +1011,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LINEARREG": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.linearregLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -977,7 +1032,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LINEARREG_ANGLE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             try context.linearreg_angleLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -999,7 +1053,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LINEARREG_INTERCEPT": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.linearreg_interceptLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -1021,7 +1074,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LINEARREG_SLOPE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.linearreg_slopeLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -1043,7 +1095,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LN": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.lnLookback()
@@ -1064,7 +1115,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LOG10": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.log10Lookback()
@@ -1085,7 +1135,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MAX": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.maxLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -1107,7 +1156,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MAXINDEX": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.maxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -1129,7 +1177,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MEDIAN": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.medianLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -1151,7 +1198,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MEDPRICE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.medpriceLookback()
@@ -1173,7 +1219,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MIN": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.minLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -1195,7 +1240,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MININDEX": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.minindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -1217,7 +1261,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MINMAX": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.minmaxLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -1239,7 +1282,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MINMAXINDEX": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.minmaxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -1260,8 +1302,54 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "MINUS_DI": StreamBinding(
+        unstableFunction: .minusDi,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.minus_diLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openMINUS_DI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openMINUS_DI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMINUS_DIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "MINUS_DM": StreamBinding(
+        unstableFunction: .minusDm,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.minus_dmLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openMINUS_DM(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openMINUS_DM(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMINUS_DMAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+            )
+        }
+    ),
     "MULT": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.multLookback()
@@ -1282,8 +1370,31 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "NATR": StreamBinding(
+        unstableFunction: .natr,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.natrLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openNATR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openNATR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openNATRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
     "PERCENTILE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.percentileLookback(period: try fields.integer("optInTimePeriod", default: 100), percentile: try fields.real("optInPercentile", default: 50.0))
@@ -1306,7 +1417,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "PERCENTRANK": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.percentrankLookback(period: try fields.integer("optInTimePeriod", default: 100))
@@ -1327,8 +1437,138 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "PLUS_DI": StreamBinding(
+        unstableFunction: .plusDi,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.plus_diLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openPLUS_DI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openPLUS_DI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openPLUS_DIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "PLUS_DM": StreamBinding(
+        unstableFunction: .plusDm,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.plus_dmLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openPLUS_DM(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openPLUS_DM(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openPLUS_DMAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+            )
+        }
+    ),
+    "ROC": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.rocLookback(period: try fields.integer("optInTimePeriod", default: 10))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            try leg.checkShortHistory { _ = try context.openROC(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openROC(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openROCAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "ROCP": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.rocpLookback(period: try fields.integer("optInTimePeriod", default: 10))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            try leg.checkShortHistory { _ = try context.openROCP(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openROCP(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openROCPAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "ROCR": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.rocrLookback(period: try fields.integer("optInTimePeriod", default: 10))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            try leg.checkShortHistory { _ = try context.openROCR(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openROCR(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openROCRAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "ROCR100": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.rocr100Lookback(period: try fields.integer("optInTimePeriod", default: 10))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            try leg.checkShortHistory { _ = try context.openROCR100(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openROCR100(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openROCR100AndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
     "SIN": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.sinLookback()
@@ -1349,7 +1589,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SINH": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.sinhLookback()
@@ -1370,7 +1609,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SQRT": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.sqrtLookback()
@@ -1391,7 +1629,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "STDDEV": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.stddevLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
@@ -1414,7 +1651,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SUB": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.subLookback()
@@ -1436,7 +1672,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SUM": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.sumLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -1458,7 +1693,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "TAN": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.tanLookback()
@@ -1479,7 +1713,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "TANH": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.tanhLookback()
@@ -1499,8 +1732,29 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "TRANGE": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.trangeLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            try leg.checkShortHistory { _ = try context.openTRANGE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openTRANGE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openTRANGEAndFill(high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
     "TSF": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.tsfLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -1522,7 +1776,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "TYPPRICE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.typpriceLookback()
@@ -1545,7 +1798,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "VAR": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.varLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
@@ -1568,7 +1820,6 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "WCLPRICE": StreamBinding(
-        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.wclpriceLookback()

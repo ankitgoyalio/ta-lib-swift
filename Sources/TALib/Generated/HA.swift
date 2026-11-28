@@ -23,7 +23,7 @@ extension CalculationContext {
     }
 
     func resolvedHALookback() -> Int {
-        return resolvedStabilization(for: .ha, precision4: (13 * 10 + 8) / 9, precision8: (13 * 19 + 8) / 9)
+        return resolvedStabilization(for: .ha, precision4: (((13 * 10) + 8) / 9), precision8: (((13 * 19) + 8) / 9))
     }
 
     public func haDisplayShift() -> Int {

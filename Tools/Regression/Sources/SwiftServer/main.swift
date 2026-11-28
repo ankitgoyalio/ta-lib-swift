@@ -41,8 +41,7 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         if params.funcName == "MACD" { return try lookbackMACD(params) }
         if let identifier = params.funcName, let binding = streamRegistration[identifier] {
             do {
-                let settings = try params.calculationContext(stabilizationFunction: binding.stabilizationFunction)
-                return ["retCode": 0, "lookback": try binding.lookback(settings, request.fields)]
+                return ["retCode": 0, "lookback": try binding.lookback(binding.context(for: params), request.fields)]
             } catch let error as CalculationError {
                 return ["retCode": retCode(error), "lookback": -1]
             }
@@ -72,8 +71,8 @@ func dispatch(_ request: Request) throws -> [String: Any] {
     default:
         if request.method.hasPrefix("TA_") {
             let identifier = String(request.method.dropFirst(3))
-            if streamRegistration[identifier] != nil {
-                return try catalogBatch(identifier, request)
+            if let binding = streamRegistration[identifier] {
+                return try catalogBatch(identifier, request, binding)
             }
         }
         throw ServerError.unsupported

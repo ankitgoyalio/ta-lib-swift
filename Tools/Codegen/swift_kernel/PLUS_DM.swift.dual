@@ -1,0 +1,7 @@
+enum PLUS_DMLeg: DirectionalLeg {
+    static let positive = true
+    static let usesTrueRange = false
+}
+
+typealias PLUS_DMModeA = RawDirectionalMode<PLUS_DMLeg>
+typealias PLUS_DMModeB = SmoothedDirectionalMode<PLUS_DMLeg>
