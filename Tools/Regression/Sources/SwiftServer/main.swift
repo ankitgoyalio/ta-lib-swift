@@ -4,6 +4,7 @@ import TALib
 // The C driver writes one JSON request per line and looks for compact keys.
 let decoder = JSONDecoder()
 let context = CalculationContext.default
+var wireSettings = WireSettings()
 let reference = URL(fileURLWithPath: CommandLine.arguments[0])
     .deletingLastPathComponent().appendingPathComponent("ta_swift_reference")
 
@@ -20,39 +21,32 @@ while let line = readLine() {
     fflush(nil)
 }
 
+@MainActor
 func dispatch(_ request: Request) throws -> [String: Any] {
     let params = request.params
     switch request.method {
     case "TA_GetRuntimeInfo":
         let keys = ["vmath.transcendental", "count.initialize", "count.shutdown"]
         return ["retCode": keys.contains(params.key ?? "") ? 0 : 2, "value": 0]
-    case "TA_SMA":
-        return try batch(params)
-    case "TA_EMA":
-        return try batch(params, identifier: "EMA", using: emaContext(stabilization: params.unstablePeriod ?? 0))
-    case "TA_MACD":
-        return try batchMACD(params)
-    case "TA_CDLDOJI":
-        return try batchCDLDOJI(params)
+    case "set_unstable_period", "set_candle_settings", "restore_candle_default_settings":
+        try wireSettings.apply(request)
+        return ["retCode": 0]
     case "abstract_get_lookback":
-        if params.funcName == "CDLDOJI" {
-            let context = try params.calculationContext()
-            return ["retCode": 0, "lookback": context.cdldojiLookback(), "displayShift": context.cdldojiDisplayShift()]
-        }
-        if params.funcName == "MACD" { return try lookbackMACD(params) }
-        if let identifier = params.funcName, let binding = streamRegistration[identifier] {
-            do {
-                let context = try binding.context(for: params)
-                var response = ["retCode": 0, "lookback": try binding.lookback(context, request.fields)]
-                if let candleDisplayShift = binding.candleDisplayShift {
-                    response["displayShift"] = try candleDisplayShift(context, request.fields)
-                }
-                return response
-            } catch let error as CalculationError {
-                return ["retCode": retCode(error), "lookback": -1]
+        let binding = try require(streamRegistration[try require(params.funcName)])
+        do {
+            let context = try wireSettings.context(for: params, binding: binding)
+            var response = ["retCode": 0, "lookback": try binding.lookback(context, request.fields)]
+            if let candleDisplayShift = binding.candleDisplayShift {
+                response["displayShift"] = try candleDisplayShift(context, request.fields)
             }
+            return response
+        } catch let error as CalculationError {
+            return ["retCode": retCode(error), "lookback": -1]
         }
-        return try lookback(params)
+    case "shared_behavior":
+        return try verifySharedBehavior()
+    case "catalog_reconcile":
+        return try reconcileCatalog(require(params.functions))
     case "catalog_metadata":
         return try verifyCatalogMetadata(require(params.funcName))
     case "candle_scenario_stream":
@@ -78,7 +72,11 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         if request.method.hasPrefix("TA_") {
             let identifier = String(request.method.dropFirst(3))
             if let binding = streamRegistration[identifier] {
-                return try catalogBatch(identifier, request, binding)
+                let context = try wireSettings.context(for: params, binding: binding)
+                return try catalogBatch(
+                    identifier, request, binding, using: context,
+                    replayFixture: wireSettings.usesSynchronizedSettings
+                )
             }
         }
         throw ServerError.unsupported
@@ -96,55 +94,6 @@ func timePeriod(_ params: Parameters, for identifier: String) throws -> Int {
         throw ServerError.malformed
     }
     return period
-}
-
-func lookback(_ params: Parameters) throws -> [String: Any] {
-    let identifier = try require(params.funcName)
-    let period = try timePeriod(params, for: identifier)
-    do {
-        let lookback: Int
-        switch identifier {
-        case "SMA": lookback = try context.smaLookback(period: period)
-        case "EMA":
-            let configured = try emaContext(stabilization: params.unstablePeriod ?? 0)
-            lookback = try configured.emaLookback(period: period)
-        default: throw ServerError.unsupported
-        }
-        return ["retCode": 0, "lookback": lookback]
-    } catch let error as CalculationError {
-        return ["retCode": retCode(error), "lookback": -1]
-    }
-}
-
-func batch(
-    _ params: Parameters, identifier: String = "SMA", using calculationContext: CalculationContext = .default
-) throws -> [String: Any] {
-    let start = try require(params.startIdx)
-    let end = try require(params.endIdx)
-    let input = try require(params.inReal).values
-    let period = try timePeriod(params, for: identifier)
-    do {
-        // C's wire format can represent a reversed interval, which cannot be
-        // represented as a Swift ClosedRange.
-        if end < start {
-            if start < 0 { throw CalculationError.invalidStartIndex(start) }
-            throw CalculationError.invalidEndIndex(end)
-        }
-        let clock = ContinuousClock()
-        let began = clock.now
-        let result = try calculationContext.calculate(
-            identifier, inputs: ["inReal": .real(input)],
-            parameters: ["optInTimePeriod": .integer(period)], range: start...end
-        )
-        let elapsed = (clock.now - began).components
-        let nanoseconds = elapsed.seconds * 1_000_000_000 + elapsed.attoseconds / 1_000_000_000
-        guard case let .real(values) = result.values["outReal"] else { throw ServerError.malformed }
-        return ["retCode": 0, "outBegIdx": result.outputOffset ?? 0,
-                "outNBElement": values.count, "outReal": HexSeries.encode(values),
-                "timing_ns": nanoseconds]
-    } catch let error as CalculationError {
-        return ["retCode": retCode(error), "outBegIdx": 0, "outNBElement": 0, "outReal": ""]
-    }
 }
 
 func retCode(_ error: CalculationError) -> Int {

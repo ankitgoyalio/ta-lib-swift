@@ -7,6 +7,10 @@ let package = Package(
     dependencies: [.package(name: "ta-lib-swift", path: "../..")],
     targets: [
         .executableTarget(
+            name: "SwiftBenchmark",
+            dependencies: [.product(name: "TALib", package: "ta-lib-swift")]
+        ),
+        .executableTarget(
             name: "SwiftServer",
             dependencies: [.product(name: "TALib", package: "ta-lib-swift")]
         ),

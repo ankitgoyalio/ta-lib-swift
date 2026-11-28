@@ -15,6 +15,20 @@ static void print_real(double value)
     printf("\t%016" PRIx64, bits);
 }
 
+static void print_identifier(const TA_FuncInfo *info, void *unused)
+{
+    (void)unused;
+    puts(info->name);
+}
+
+int print_catalog(void)
+{
+    CHECK(TA_Initialize());
+    CHECK(TA_ForEachFunc(print_identifier, NULL));
+    CHECK(TA_Shutdown());
+    return EXIT_SUCCESS;
+}
+
 int print_metadata(const char *name)
 {
     const TA_FuncHandle *handle;

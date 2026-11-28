@@ -8,6 +8,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.acLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 5), slowPeriod: try fields.integer("optInSlowPeriod", default: 34), signalPeriod: try fields.integer("optInSignalPeriod", default: 5))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 5)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 34)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 5)
+            switch operation {
+            case .fill:
+                let result = try context.openACAndFill(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openAC(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openAC(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -15,6 +36,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 34)
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 5)
             try leg.checkShortHistory { _ = try context.openAC(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod) }
+            try leg.checkShortHistory { _ = try context.openACAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod) }
             let stream = try context.openAC(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
             let filled = try context.openACAndFill(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
             return try leg.verify(
@@ -23,7 +45,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -32,12 +54,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.accbandsLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openACCBANDSAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values.realUpperBand), .real(values.realMiddleBand), .real(values.realLowerBand)] }(result.values))
+            case .open:
+                _ = try context.openACCBANDS(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openACCBANDS(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (ACCBANDSValue) -> [Scalar] = { value in [.real(value.realUpperBand), .real(value.realMiddleBand), .real(value.realLowerBand)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openACCBANDS(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openACCBANDSAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openACCBANDS(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openACCBANDSAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -46,7 +89,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: ACCBANDSValue) in [.real(value.realUpperBand), .real(value.realMiddleBand), .real(value.realLowerBand)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -55,9 +98,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.acosLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openACOSAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openACOS(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openACOS(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openACOS(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openACOSAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openACOS(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openACOSAndFill(history: inReal)
             return try leg.verify(
@@ -66,7 +127,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -75,12 +136,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.adLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let inVolume = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openADAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openAD(high: inHigh, low: inLow, close: inClose, volume: inVolume)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openAD(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let inVolume = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openAD(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openADAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
             let stream = try context.openAD(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)))
             let filled = try context.openADAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume)
             return try leg.verify(
@@ -89,7 +171,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index], volume: inVolume[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -98,10 +180,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.addLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal0 = try inputs[0].realValues()
+            let inReal1 = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openADDAndFill(inReal0, inReal1).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openADD(inReal0, inReal1)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openADD(Array(inReal0.prefix(first + 1)), Array(inReal1.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal0[index], inReal1[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal0 = try leg.inputs[0].realValues()
             let inReal1 = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openADD(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openADDAndFill(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
             let stream = try context.openADD(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)))
             let filled = try context.openADDAndFill(inReal0, inReal1)
             return try leg.verify(
@@ -110,7 +211,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
                 update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
-                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+                rejections: [("inReal0", { stream, index, invalid in _ = try stream.peek(invalid, inReal1[index]) }, { stream, index, invalid in _ = try stream.update(invalid, inReal1[index]) }), ("inReal1", { stream, index, invalid in _ = try stream.peek(inReal0[index], invalid) }, { stream, index, invalid in _ = try stream.update(inReal0[index], invalid) })]
             )
         }
     ),
@@ -118,6 +219,28 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.adoscLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 3), slowPeriod: try fields.integer("optInSlowPeriod", default: 10))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let inVolume = try inputs[3].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 3)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openADOSCAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openADOSC(high: inHigh, low: inLow, close: inClose, volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openADOSC(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -127,6 +250,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 3)
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openADOSC(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod) }
+            try leg.checkShortHistory { _ = try context.openADOSCAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod) }
             let stream = try context.openADOSC(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
             let filled = try context.openADOSCAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
             return try leg.verify(
@@ -135,7 +259,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index], volume: inVolume[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -144,11 +268,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.adrLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openADRAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openADR(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openADR(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openADR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openADRAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openADR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openADRAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -157,7 +301,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -167,12 +311,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.adxLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openADXAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openADX(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openADX(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openADX(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openADXAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openADX(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openADXAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -181,7 +346,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -191,12 +356,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.adxrLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openADXRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openADXR(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openADXR(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openADXR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openADXRAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openADXR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openADXRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -205,7 +391,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -214,12 +400,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.almaLookback(period: try fields.integer("optInTimePeriod", default: 9), sigma: try fields.real("optInSigma", default: 6.0), offset: try fields.real("optInOffset", default: 0.85))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 9)
+            let optInSigma = try fields.real("optInSigma", default: 6.0)
+            let optInOffset = try fields.real("optInOffset", default: 0.85)
+            switch operation {
+            case .fill:
+                let result = try context.openALMAAndFill(history: inReal, period: optInTimePeriod, sigma: optInSigma, offset: optInOffset).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openALMA(history: inReal, period: optInTimePeriod, sigma: optInSigma, offset: optInOffset)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openALMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, sigma: optInSigma, offset: optInOffset)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 9)
             let optInSigma = try fields.real("optInSigma", default: 6.0)
             let optInOffset = try fields.real("optInOffset", default: 0.85)
             try leg.checkShortHistory { _ = try context.openALMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, sigma: optInSigma, offset: optInOffset) }
+            try leg.checkShortHistory { _ = try context.openALMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, sigma: optInSigma, offset: optInOffset) }
             let stream = try context.openALMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, sigma: optInSigma, offset: optInOffset)
             let filled = try context.openALMAAndFill(history: inReal, period: optInTimePeriod, sigma: optInSigma, offset: optInOffset)
             return try leg.verify(
@@ -228,7 +435,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -237,12 +444,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.aoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 5), slowPeriod: try fields.integer("optInSlowPeriod", default: 34))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 5)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 34)
+            switch operation {
+            case .fill:
+                let result = try context.openAOAndFill(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openAO(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openAO(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 5)
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 34)
             try leg.checkShortHistory { _ = try context.openAO(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod) }
+            try leg.checkShortHistory { _ = try context.openAOAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod) }
             let stream = try context.openAO(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
             let filled = try context.openAOAndFill(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
             return try leg.verify(
@@ -251,7 +479,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -260,12 +488,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.apoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), maType: try fields.movingAverageType("optInMAType", default: 1))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
+            let optInMAType = try fields.movingAverageType("optInMAType", default: 1)
+            switch operation {
+            case .fill:
+                let result = try context.openAPOAndFill(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openAPO(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openAPO(history: Array(inReal.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
             let optInMAType = try fields.movingAverageType("optInMAType", default: 1)
             try leg.checkShortHistory { _ = try context.openAPO(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType) }
+            try leg.checkShortHistory { _ = try context.openAPOAndFill(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType) }
             let stream = try context.openAPO(history: Array(inReal.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
             let filled = try context.openAPOAndFill(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
             return try leg.verify(
@@ -274,7 +523,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -283,11 +532,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.aroonLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openAROONAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values.aroonDown), .real(values.aroonUp)] }(result.values))
+            case .open:
+                _ = try context.openAROON(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openAROON(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (AROONValue) -> [Scalar] = { value in [.real(value.aroonDown), .real(value.aroonUp)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openAROON(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openAROONAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openAROON(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openAROONAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -296,7 +565,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: AROONValue) in [.real(value.aroonDown), .real(value.aroonUp)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -305,11 +574,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.aroonoscLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openAROONOSCAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openAROONOSC(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openAROONOSC(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openAROONOSC(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openAROONOSCAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openAROONOSC(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openAROONOSCAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -318,7 +607,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -327,6 +616,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.asiLookback(limitMove: try fields.real("optInLimitMove", default: 3.0))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInLimitMove = try fields.real("optInLimitMove", default: 3.0)
+            switch operation {
+            case .fill:
+                let result = try context.openASIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, limitMove: optInLimitMove).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openASI(open: inOpen, high: inHigh, low: inLow, close: inClose, limitMove: optInLimitMove)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openASI(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), limitMove: optInLimitMove)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -334,6 +644,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInLimitMove = try fields.real("optInLimitMove", default: 3.0)
             try leg.checkShortHistory { _ = try context.openASI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), limitMove: optInLimitMove) }
+            try leg.checkShortHistory { _ = try context.openASIAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), limitMove: optInLimitMove) }
             let stream = try context.openASI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), limitMove: optInLimitMove)
             let filled = try context.openASIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, limitMove: optInLimitMove)
             return try leg.verify(
@@ -342,7 +653,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -351,9 +662,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.asinLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openASINAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openASIN(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openASIN(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openASIN(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openASINAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openASIN(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openASINAndFill(history: inReal)
             return try leg.verify(
@@ -362,7 +691,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -371,9 +700,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.atanLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openATANAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openATAN(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openATAN(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openATAN(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openATANAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openATAN(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openATANAndFill(history: inReal)
             return try leg.verify(
@@ -382,7 +729,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -392,12 +739,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.atrLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openATRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openATR(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openATR(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openATR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openATRAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openATR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openATRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -406,7 +774,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -415,10 +783,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.avgdevLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openAVGDEVAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openAVGDEV(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openAVGDEV(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openAVGDEV(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openAVGDEVAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openAVGDEV(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openAVGDEVAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -427,7 +814,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -436,12 +823,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.avgpriceLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openAVGPRICEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openAVGPRICE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openAVGPRICE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openAVGPRICE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openAVGPRICEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openAVGPRICE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openAVGPRICEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -450,7 +858,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -460,6 +868,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.bbandsLookback(period: try fields.integer("optInTimePeriod", default: 20), nbDevUp: try fields.real("optInNbDevUp", default: 2.0), nbDevDn: try fields.real("optInNbDevDn", default: 2.0), maType: try fields.movingAverageType("optInMAType", default: 0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            let optInNbDevUp = try fields.real("optInNbDevUp", default: 2.0)
+            let optInNbDevDn = try fields.real("optInNbDevDn", default: 2.0)
+            let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openBBANDSAndFill(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType).result
+                return (result.outputOffset, { values in [.real(values.realUpperBand), .real(values.realMiddleBand), .real(values.realLowerBand)] }(result.values))
+            case .open:
+                _ = try context.openBBANDS(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openBBANDS(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+                let scalars: (BBANDSValue) -> [Scalar] = { value in [.real(value.realUpperBand), .real(value.realMiddleBand), .real(value.realLowerBand)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -467,6 +896,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInNbDevDn = try fields.real("optInNbDevDn", default: 2.0)
             let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
             try leg.checkShortHistory { _ = try context.openBBANDS(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType) }
+            try leg.checkShortHistory { _ = try context.openBBANDSAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType) }
             let stream = try context.openBBANDS(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
             let filled = try context.openBBANDSAndFill(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
             return try leg.verify(
@@ -475,7 +905,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: BBANDSValue) in [.real(value.realUpperBand), .real(value.realMiddleBand), .real(value.realLowerBand)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -484,6 +914,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.bbwLookback(period: try fields.integer("optInTimePeriod", default: 20), nbDevUp: try fields.real("optInNbDevUp", default: 2.0), nbDevDn: try fields.real("optInNbDevDn", default: 2.0), maType: try fields.movingAverageType("optInMAType", default: 0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            let optInNbDevUp = try fields.real("optInNbDevUp", default: 2.0)
+            let optInNbDevDn = try fields.real("optInNbDevDn", default: 2.0)
+            let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openBBWAndFill(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openBBW(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openBBW(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -491,6 +942,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInNbDevDn = try fields.real("optInNbDevDn", default: 2.0)
             let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
             try leg.checkShortHistory { _ = try context.openBBW(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType) }
+            try leg.checkShortHistory { _ = try context.openBBWAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType) }
             let stream = try context.openBBW(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
             let filled = try context.openBBWAndFill(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
             return try leg.verify(
@@ -499,7 +951,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -508,11 +960,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.betaLookback(period: try fields.integer("optInTimePeriod", default: 5))
         },
+        open: { context, fields, inputs, operation in
+            let inReal0 = try inputs[0].realValues()
+            let inReal1 = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
+            switch operation {
+            case .fill:
+                let result = try context.openBETAAndFill(inReal0, inReal1, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openBETA(inReal0, inReal1, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openBETA(Array(inReal0.prefix(first + 1)), Array(inReal1.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal0[index], inReal1[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal0 = try leg.inputs[0].realValues()
             let inReal1 = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
             try leg.checkShortHistory { _ = try context.openBETA(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openBETAAndFill(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openBETA(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openBETAAndFill(inReal0, inReal1, period: optInTimePeriod)
             return try leg.verify(
@@ -521,7 +993,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
                 update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
-                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+                rejections: [("inReal0", { stream, index, invalid in _ = try stream.peek(invalid, inReal1[index]) }, { stream, index, invalid in _ = try stream.update(invalid, inReal1[index]) }), ("inReal1", { stream, index, invalid in _ = try stream.peek(inReal0[index], invalid) }, { stream, index, invalid in _ = try stream.update(inReal0[index], invalid) })]
             )
         }
     ),
@@ -530,12 +1002,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.bopLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openBOPAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openBOP(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openBOP(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openBOP(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openBOPAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openBOP(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openBOPAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -544,7 +1037,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -553,12 +1046,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.cciLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openCCIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCCI(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCCI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openCCI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCCIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCCI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCCIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -567,7 +1081,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -579,12 +1093,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdl2crowsDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDL2CROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDL2CROWS(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDL2CROWS(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDL2CROWS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDL2CROWSAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDL2CROWS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDL2CROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -593,7 +1128,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -605,12 +1140,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdl3blackcrowsDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDL3BLACKCROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDL3BLACKCROWS(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDL3BLACKCROWS(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDL3BLACKCROWS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDL3BLACKCROWSAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDL3BLACKCROWS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDL3BLACKCROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -619,7 +1175,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -631,12 +1187,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdl3insideDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDL3INSIDEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDL3INSIDE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDL3INSIDE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDL3INSIDE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDL3INSIDEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDL3INSIDE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDL3INSIDEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -645,7 +1222,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -657,12 +1234,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdl3linestrikeDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDL3LINESTRIKEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDL3LINESTRIKE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDL3LINESTRIKE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDL3LINESTRIKE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDL3LINESTRIKEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDL3LINESTRIKE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDL3LINESTRIKEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -671,7 +1269,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -683,12 +1281,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdl3outsideDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDL3OUTSIDEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDL3OUTSIDE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDL3OUTSIDE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDL3OUTSIDE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDL3OUTSIDEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDL3OUTSIDE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDL3OUTSIDEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -697,7 +1316,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -709,12 +1328,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdl3starsinsouthDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDL3STARSINSOUTHAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDL3STARSINSOUTH(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDL3STARSINSOUTH(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDL3STARSINSOUTH(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDL3STARSINSOUTHAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDL3STARSINSOUTH(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDL3STARSINSOUTHAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -723,7 +1363,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -735,12 +1375,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdl3whitesoldiersDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDL3WHITESOLDIERSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDL3WHITESOLDIERS(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDL3WHITESOLDIERS(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDL3WHITESOLDIERS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDL3WHITESOLDIERSAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDL3WHITESOLDIERS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDL3WHITESOLDIERSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -749,7 +1410,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -761,6 +1422,27 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             try context.cdlabandonedbabyDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.3)
+            switch operation {
+            case .fill:
+                let result = try context.openCDLABANDONEDBABYAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLABANDONEDBABY(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLABANDONEDBABY(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), penetration: optInPenetration)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -768,6 +1450,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInPenetration = try fields.real("optInPenetration", default: 0.3)
             try leg.checkShortHistory { _ = try context.openCDLABANDONEDBABY(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            try leg.checkShortHistory { _ = try context.openCDLABANDONEDBABYAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
             let stream = try context.openCDLABANDONEDBABY(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
             let filled = try context.openCDLABANDONEDBABYAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
             return try leg.verify(
@@ -776,7 +1459,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -788,12 +1471,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdladvanceblockDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLADVANCEBLOCKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLADVANCEBLOCK(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLADVANCEBLOCK(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLADVANCEBLOCK(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLADVANCEBLOCKAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLADVANCEBLOCK(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLADVANCEBLOCKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -802,7 +1506,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -814,12 +1518,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlbeltholdDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLBELTHOLDAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLBELTHOLD(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLBELTHOLD(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLBELTHOLD(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLBELTHOLDAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLBELTHOLD(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLBELTHOLDAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -828,7 +1553,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -840,12 +1565,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlbreakawayDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLBREAKAWAYAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLBREAKAWAY(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLBREAKAWAY(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLBREAKAWAY(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLBREAKAWAYAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLBREAKAWAY(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLBREAKAWAYAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -854,7 +1600,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -866,12 +1612,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlclosingmarubozuDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLCLOSINGMARUBOZUAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLCLOSINGMARUBOZU(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLCLOSINGMARUBOZU(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLCLOSINGMARUBOZU(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLCLOSINGMARUBOZUAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLCLOSINGMARUBOZU(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLCLOSINGMARUBOZUAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -880,7 +1647,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -892,12 +1659,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlconcealbabyswallDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLCONCEALBABYSWALLAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLCONCEALBABYSWALL(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLCONCEALBABYSWALL(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLCONCEALBABYSWALL(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLCONCEALBABYSWALLAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLCONCEALBABYSWALL(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLCONCEALBABYSWALLAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -906,7 +1694,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -918,12 +1706,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlcounterattackDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLCOUNTERATTACKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLCOUNTERATTACK(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLCOUNTERATTACK(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLCOUNTERATTACK(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLCOUNTERATTACKAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLCOUNTERATTACK(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLCOUNTERATTACKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -932,7 +1741,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -944,6 +1753,27 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             try context.cdldarkcloudcoverDisplayShift(penetration: try fields.real("optInPenetration", default: 0.5))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.5)
+            switch operation {
+            case .fill:
+                let result = try context.openCDLDARKCLOUDCOVERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLDARKCLOUDCOVER(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLDARKCLOUDCOVER(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), penetration: optInPenetration)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -951,6 +1781,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInPenetration = try fields.real("optInPenetration", default: 0.5)
             try leg.checkShortHistory { _ = try context.openCDLDARKCLOUDCOVER(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            try leg.checkShortHistory { _ = try context.openCDLDARKCLOUDCOVERAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
             let stream = try context.openCDLDARKCLOUDCOVER(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
             let filled = try context.openCDLDARKCLOUDCOVERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
             return try leg.verify(
@@ -959,7 +1790,54 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
+            )
+        }
+    ),
+    "CDLDOJI": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdldojiLookback()
+        },
+        candleDisplayShift: { context, fields in
+            context.cdldojiDisplayShift()
+        },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLDOJI(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLDOJI(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLDOJI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLDOJIAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLDOJI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -971,12 +1849,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdldojistarDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLDOJISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLDOJISTAR(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLDOJISTAR(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLDOJISTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLDOJISTARAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLDOJISTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLDOJISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -985,7 +1884,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -997,12 +1896,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdldragonflydojiDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLDRAGONFLYDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLDRAGONFLYDOJI(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLDRAGONFLYDOJI(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLDRAGONFLYDOJI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLDRAGONFLYDOJIAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLDRAGONFLYDOJI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLDRAGONFLYDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1011,7 +1931,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1023,12 +1943,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlengulfingDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLENGULFINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLENGULFING(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLENGULFING(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLENGULFING(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLENGULFINGAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLENGULFING(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLENGULFINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1037,7 +1978,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1049,6 +1990,27 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             try context.cdleveningdojistarDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.3)
+            switch operation {
+            case .fill:
+                let result = try context.openCDLEVENINGDOJISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLEVENINGDOJISTAR(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLEVENINGDOJISTAR(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), penetration: optInPenetration)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -1056,6 +2018,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInPenetration = try fields.real("optInPenetration", default: 0.3)
             try leg.checkShortHistory { _ = try context.openCDLEVENINGDOJISTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            try leg.checkShortHistory { _ = try context.openCDLEVENINGDOJISTARAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
             let stream = try context.openCDLEVENINGDOJISTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
             let filled = try context.openCDLEVENINGDOJISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
             return try leg.verify(
@@ -1064,7 +2027,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1076,6 +2039,27 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             try context.cdleveningstarDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.3)
+            switch operation {
+            case .fill:
+                let result = try context.openCDLEVENINGSTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLEVENINGSTAR(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLEVENINGSTAR(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), penetration: optInPenetration)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -1083,6 +2067,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInPenetration = try fields.real("optInPenetration", default: 0.3)
             try leg.checkShortHistory { _ = try context.openCDLEVENINGSTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            try leg.checkShortHistory { _ = try context.openCDLEVENINGSTARAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
             let stream = try context.openCDLEVENINGSTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
             let filled = try context.openCDLEVENINGSTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
             return try leg.verify(
@@ -1091,7 +2076,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1103,12 +2088,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlgapsidesidewhiteDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLGAPSIDESIDEWHITEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLGAPSIDESIDEWHITE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLGAPSIDESIDEWHITE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLGAPSIDESIDEWHITE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLGAPSIDESIDEWHITEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLGAPSIDESIDEWHITE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLGAPSIDESIDEWHITEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1117,7 +2123,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1129,12 +2135,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlgravestonedojiDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLGRAVESTONEDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLGRAVESTONEDOJI(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLGRAVESTONEDOJI(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLGRAVESTONEDOJI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLGRAVESTONEDOJIAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLGRAVESTONEDOJI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLGRAVESTONEDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1143,7 +2170,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1155,12 +2182,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlhammerDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLHAMMERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLHAMMER(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLHAMMER(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLHAMMER(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLHAMMERAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLHAMMER(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLHAMMERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1169,7 +2217,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1181,12 +2229,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlhangingmanDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLHANGINGMANAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLHANGINGMAN(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLHANGINGMAN(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLHANGINGMAN(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLHANGINGMANAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLHANGINGMAN(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLHANGINGMANAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1195,7 +2264,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1207,12 +2276,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlharamiDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLHARAMIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLHARAMI(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLHARAMI(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLHARAMI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLHARAMIAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLHARAMI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLHARAMIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1221,7 +2311,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1233,12 +2323,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlharamicrossDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLHARAMICROSSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLHARAMICROSS(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLHARAMICROSS(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLHARAMICROSS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLHARAMICROSSAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLHARAMICROSS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLHARAMICROSSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1247,7 +2358,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1259,12 +2370,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlhighwaveDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLHIGHWAVEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLHIGHWAVE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLHIGHWAVE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLHIGHWAVE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLHIGHWAVEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLHIGHWAVE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLHIGHWAVEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1273,7 +2405,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1285,12 +2417,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlhikkakeDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLHIKKAKEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLHIKKAKE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLHIKKAKE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLHIKKAKE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLHIKKAKEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLHIKKAKE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLHIKKAKEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1299,7 +2452,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1311,12 +2464,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlhikkakemodDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLHIKKAKEMODAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLHIKKAKEMOD(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLHIKKAKEMOD(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLHIKKAKEMOD(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLHIKKAKEMODAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLHIKKAKEMOD(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLHIKKAKEMODAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1325,7 +2499,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1337,12 +2511,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlhomingpigeonDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLHOMINGPIGEONAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLHOMINGPIGEON(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLHOMINGPIGEON(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLHOMINGPIGEON(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLHOMINGPIGEONAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLHOMINGPIGEON(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLHOMINGPIGEONAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1351,7 +2546,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1363,12 +2558,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlidentical3crowsDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLIDENTICAL3CROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLIDENTICAL3CROWS(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLIDENTICAL3CROWS(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLIDENTICAL3CROWS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLIDENTICAL3CROWSAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLIDENTICAL3CROWS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLIDENTICAL3CROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1377,7 +2593,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1389,12 +2605,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlinneckDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLINNECKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLINNECK(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLINNECK(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLINNECK(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLINNECKAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLINNECK(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLINNECKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1403,7 +2640,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1415,12 +2652,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlinvertedhammerDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLINVERTEDHAMMERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLINVERTEDHAMMER(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLINVERTEDHAMMER(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLINVERTEDHAMMER(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLINVERTEDHAMMERAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLINVERTEDHAMMER(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLINVERTEDHAMMERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1429,7 +2687,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1441,12 +2699,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlkickingDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLKICKINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLKICKING(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLKICKING(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLKICKING(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLKICKINGAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLKICKING(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLKICKINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1455,7 +2734,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1467,12 +2746,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlkickingbylengthDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLKICKINGBYLENGTHAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLKICKINGBYLENGTH(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLKICKINGBYLENGTH(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLKICKINGBYLENGTH(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLKICKINGBYLENGTHAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLKICKINGBYLENGTH(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLKICKINGBYLENGTHAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1481,7 +2781,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1493,12 +2793,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlladderbottomDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLLADDERBOTTOMAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLLADDERBOTTOM(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLLADDERBOTTOM(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLLADDERBOTTOM(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLLADDERBOTTOMAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLLADDERBOTTOM(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLLADDERBOTTOMAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1507,7 +2828,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1519,12 +2840,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdllongleggeddojiDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLLONGLEGGEDDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLLONGLEGGEDDOJI(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLLONGLEGGEDDOJI(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLLONGLEGGEDDOJI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLLONGLEGGEDDOJIAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLLONGLEGGEDDOJI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLLONGLEGGEDDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1533,7 +2875,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1545,12 +2887,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdllonglineDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLLONGLINEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLLONGLINE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLLONGLINE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLLONGLINE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLLONGLINEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLLONGLINE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLLONGLINEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1559,7 +2922,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1571,12 +2934,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlmarubozuDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLMARUBOZUAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLMARUBOZU(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLMARUBOZU(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLMARUBOZU(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLMARUBOZUAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLMARUBOZU(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLMARUBOZUAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1585,7 +2969,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1597,12 +2981,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlmatchinglowDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLMATCHINGLOWAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLMATCHINGLOW(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLMATCHINGLOW(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLMATCHINGLOW(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLMATCHINGLOWAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLMATCHINGLOW(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLMATCHINGLOWAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1611,7 +3016,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1623,6 +3028,27 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             try context.cdlmatholdDisplayShift(penetration: try fields.real("optInPenetration", default: 0.5))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.5)
+            switch operation {
+            case .fill:
+                let result = try context.openCDLMATHOLDAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLMATHOLD(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLMATHOLD(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), penetration: optInPenetration)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -1630,6 +3056,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInPenetration = try fields.real("optInPenetration", default: 0.5)
             try leg.checkShortHistory { _ = try context.openCDLMATHOLD(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            try leg.checkShortHistory { _ = try context.openCDLMATHOLDAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
             let stream = try context.openCDLMATHOLD(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
             let filled = try context.openCDLMATHOLDAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
             return try leg.verify(
@@ -1638,7 +3065,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1650,6 +3077,27 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             try context.cdlmorningdojistarDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.3)
+            switch operation {
+            case .fill:
+                let result = try context.openCDLMORNINGDOJISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLMORNINGDOJISTAR(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLMORNINGDOJISTAR(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), penetration: optInPenetration)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -1657,6 +3105,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInPenetration = try fields.real("optInPenetration", default: 0.3)
             try leg.checkShortHistory { _ = try context.openCDLMORNINGDOJISTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            try leg.checkShortHistory { _ = try context.openCDLMORNINGDOJISTARAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
             let stream = try context.openCDLMORNINGDOJISTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
             let filled = try context.openCDLMORNINGDOJISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
             return try leg.verify(
@@ -1665,7 +3114,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1677,6 +3126,27 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             try context.cdlmorningstarDisplayShift(penetration: try fields.real("optInPenetration", default: 0.3))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.3)
+            switch operation {
+            case .fill:
+                let result = try context.openCDLMORNINGSTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLMORNINGSTAR(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLMORNINGSTAR(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), penetration: optInPenetration)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -1684,6 +3154,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInPenetration = try fields.real("optInPenetration", default: 0.3)
             try leg.checkShortHistory { _ = try context.openCDLMORNINGSTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            try leg.checkShortHistory { _ = try context.openCDLMORNINGSTARAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
             let stream = try context.openCDLMORNINGSTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
             let filled = try context.openCDLMORNINGSTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
             return try leg.verify(
@@ -1692,7 +3163,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1704,12 +3175,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlonneckDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLONNECKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLONNECK(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLONNECK(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLONNECK(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLONNECKAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLONNECK(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLONNECKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1718,7 +3210,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1730,12 +3222,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlpiercingDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLPIERCINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLPIERCING(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLPIERCING(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLPIERCING(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLPIERCINGAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLPIERCING(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLPIERCINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1744,7 +3257,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1756,12 +3269,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlrickshawmanDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLRICKSHAWMANAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLRICKSHAWMAN(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLRICKSHAWMAN(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLRICKSHAWMAN(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLRICKSHAWMANAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLRICKSHAWMAN(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLRICKSHAWMANAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1770,7 +3304,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1782,12 +3316,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlrisefall3methodsDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLRISEFALL3METHODSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLRISEFALL3METHODS(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLRISEFALL3METHODS(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLRISEFALL3METHODS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLRISEFALL3METHODSAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLRISEFALL3METHODS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLRISEFALL3METHODSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1796,7 +3351,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1808,12 +3363,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlseparatinglinesDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLSEPARATINGLINESAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLSEPARATINGLINES(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLSEPARATINGLINES(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLSEPARATINGLINES(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLSEPARATINGLINESAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLSEPARATINGLINES(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLSEPARATINGLINESAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1822,7 +3398,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1834,12 +3410,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlshootingstarDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLSHOOTINGSTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLSHOOTINGSTAR(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLSHOOTINGSTAR(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLSHOOTINGSTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLSHOOTINGSTARAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLSHOOTINGSTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLSHOOTINGSTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1848,7 +3445,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1860,12 +3457,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlshortlineDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLSHORTLINEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLSHORTLINE(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLSHORTLINE(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLSHORTLINE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLSHORTLINEAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLSHORTLINE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLSHORTLINEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1874,7 +3492,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1886,12 +3504,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlspinningtopDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLSPINNINGTOPAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLSPINNINGTOP(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLSPINNINGTOP(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLSPINNINGTOP(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLSPINNINGTOPAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLSPINNINGTOP(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLSPINNINGTOPAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1900,7 +3539,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1912,12 +3551,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlstalledpatternDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLSTALLEDPATTERNAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLSTALLEDPATTERN(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLSTALLEDPATTERN(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLSTALLEDPATTERN(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLSTALLEDPATTERNAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLSTALLEDPATTERN(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLSTALLEDPATTERNAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1926,7 +3586,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1938,12 +3598,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlsticksandwichDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLSTICKSANDWICHAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLSTICKSANDWICH(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLSTICKSANDWICH(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLSTICKSANDWICH(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLSTICKSANDWICHAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLSTICKSANDWICH(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLSTICKSANDWICHAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1952,7 +3633,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1964,12 +3645,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdltakuriDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLTAKURIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLTAKURI(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLTAKURI(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLTAKURI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLTAKURIAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLTAKURI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLTAKURIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -1978,7 +3680,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -1990,12 +3692,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdltasukigapDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLTASUKIGAPAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLTASUKIGAP(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLTASUKIGAP(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLTASUKIGAP(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLTASUKIGAPAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLTASUKIGAP(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLTASUKIGAPAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -2004,7 +3727,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2016,12 +3739,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlthrustingDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLTHRUSTINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLTHRUSTING(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLTHRUSTING(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLTHRUSTING(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLTHRUSTINGAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLTHRUSTING(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLTHRUSTINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -2030,7 +3774,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2042,12 +3786,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdltristarDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLTRISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLTRISTAR(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLTRISTAR(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLTRISTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLTRISTARAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLTRISTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLTRISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -2056,7 +3821,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2068,12 +3833,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlunique3riverDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLUNIQUE3RIVERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLUNIQUE3RIVER(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLUNIQUE3RIVER(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLUNIQUE3RIVER(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLUNIQUE3RIVERAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLUNIQUE3RIVER(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLUNIQUE3RIVERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -2082,7 +3868,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2094,12 +3880,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlupsidegap2crowsDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLUPSIDEGAP2CROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLUPSIDEGAP2CROWS(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLUPSIDEGAP2CROWS(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLUPSIDEGAP2CROWS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLUPSIDEGAP2CROWSAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLUPSIDEGAP2CROWS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLUPSIDEGAP2CROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -2108,7 +3915,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2120,12 +3927,33 @@ let streamRegistration: [String: StreamBinding] = [
         candleDisplayShift: { context, fields in
             context.cdlxsidegap3methodsDisplayShift()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCDLXSIDEGAP3METHODSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openCDLXSIDEGAP3METHODS(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCDLXSIDEGAP3METHODS(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openCDLXSIDEGAP3METHODS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCDLXSIDEGAP3METHODSAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openCDLXSIDEGAP3METHODS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openCDLXSIDEGAP3METHODSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -2134,7 +3962,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2143,9 +3971,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.ceilLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCEILAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCEIL(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCEIL(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openCEIL(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCEILAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openCEIL(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openCEILAndFill(history: inReal)
             return try leg.verify(
@@ -2154,7 +4000,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2163,10 +4009,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.cgLookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openCGAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCG(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCG(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openCG(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCGAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCG(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCGAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2175,7 +4040,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2184,12 +4049,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.chopLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openCHOPAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCHOP(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCHOP(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openCHOP(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCHOPAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCHOP(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCHOPAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -2198,7 +4084,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2207,12 +4093,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.choptrLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openCHOPTRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCHOPTR(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCHOPTR(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openCHOPTR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCHOPTRAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCHOPTR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCHOPTRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -2221,7 +4128,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2231,6 +4138,28 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.ckspLookback(period: try fields.integer("optInTimePeriod", default: 10), multiplier: try fields.real("optInMultiplier", default: 1.0), stopPeriod: try fields.integer("optInStopPeriod", default: 9))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            let optInMultiplier = try fields.real("optInMultiplier", default: 1.0)
+            let optInStopPeriod = try fields.integer("optInStopPeriod", default: 9)
+            switch operation {
+            case .fill:
+                let result = try context.openCKSPAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod).result
+                return (result.outputOffset, { values in [.real(values.highStop), .real(values.lowStop)] }(result.values))
+            case .open:
+                _ = try context.openCKSP(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCKSP(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod)
+                let scalars: (CKSPValue) -> [Scalar] = { value in [.real(value.highStop), .real(value.lowStop)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -2239,6 +4168,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInMultiplier = try fields.real("optInMultiplier", default: 1.0)
             let optInStopPeriod = try fields.integer("optInStopPeriod", default: 9)
             try leg.checkShortHistory { _ = try context.openCKSP(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod) }
+            try leg.checkShortHistory { _ = try context.openCKSPAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod) }
             let stream = try context.openCKSP(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod)
             let filled = try context.openCKSPAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, multiplier: optInMultiplier, stopPeriod: optInStopPeriod)
             return try leg.verify(
@@ -2247,7 +4177,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: CKSPValue) in [.real(value.highStop), .real(value.lowStop)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2256,6 +4186,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.cmfLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let inVolume = try inputs[3].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openCMFAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCMF(high: inHigh, low: inLow, close: inClose, volume: inVolume, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCMF(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -2263,6 +4214,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inVolume = try leg.inputs[3].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openCMF(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCMFAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCMF(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCMFAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume, period: optInTimePeriod)
             return try leg.verify(
@@ -2271,7 +4223,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index], volume: inVolume[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -2281,10 +4233,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.cmoLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openCMOAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCMO(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCMO(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openCMO(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCMOAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCMO(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCMOAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2293,7 +4264,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2302,10 +4273,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.cmouLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openCMOUAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCMOU(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCMOU(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openCMOU(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCMOUAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCMOU(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCMOUAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2314,7 +4304,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2323,12 +4313,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.coppockLookback(wMAPeriod: try fields.integer("optInWMAPeriod", default: 10), rOC1Period: try fields.integer("optInROC1Period", default: 11), rOC2Period: try fields.integer("optInROC2Period", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInWMAPeriod = try fields.integer("optInWMAPeriod", default: 10)
+            let optInROC1Period = try fields.integer("optInROC1Period", default: 11)
+            let optInROC2Period = try fields.integer("optInROC2Period", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openCOPPOCKAndFill(history: inReal, wMAPeriod: optInWMAPeriod, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCOPPOCK(history: inReal, wMAPeriod: optInWMAPeriod, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCOPPOCK(history: Array(inReal.prefix(first + 1)), wMAPeriod: optInWMAPeriod, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInWMAPeriod = try fields.integer("optInWMAPeriod", default: 10)
             let optInROC1Period = try fields.integer("optInROC1Period", default: 11)
             let optInROC2Period = try fields.integer("optInROC2Period", default: 14)
             try leg.checkShortHistory { _ = try context.openCOPPOCK(history: Array(inReal.prefix(leg.offset)), wMAPeriod: optInWMAPeriod, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period) }
+            try leg.checkShortHistory { _ = try context.openCOPPOCKAndFill(history: Array(inReal.prefix(leg.offset)), wMAPeriod: optInWMAPeriod, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period) }
             let stream = try context.openCOPPOCK(history: Array(inReal.prefix(leg.warmup)), wMAPeriod: optInWMAPeriod, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period)
             let filled = try context.openCOPPOCKAndFill(history: inReal, wMAPeriod: optInWMAPeriod, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period)
             return try leg.verify(
@@ -2337,7 +4348,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2346,11 +4357,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.correlLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal0 = try inputs[0].realValues()
+            let inReal1 = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openCORRELAndFill(inReal0, inReal1, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCORREL(inReal0, inReal1, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCORREL(Array(inReal0.prefix(first + 1)), Array(inReal1.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal0[index], inReal1[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal0 = try leg.inputs[0].realValues()
             let inReal1 = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openCORREL(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCORRELAndFill(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCORREL(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCORRELAndFill(inReal0, inReal1, period: optInTimePeriod)
             return try leg.verify(
@@ -2359,7 +4390,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
                 update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
-                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+                rejections: [("inReal0", { stream, index, invalid in _ = try stream.peek(invalid, inReal1[index]) }, { stream, index, invalid in _ = try stream.update(invalid, inReal1[index]) }), ("inReal1", { stream, index, invalid in _ = try stream.peek(inReal0[index], invalid) }, { stream, index, invalid in _ = try stream.update(inReal0[index], invalid) })]
             )
         }
     ),
@@ -2368,9 +4399,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.cosLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCOSAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCOS(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCOS(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openCOS(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCOSAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openCOS(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openCOSAndFill(history: inReal)
             return try leg.verify(
@@ -2379,7 +4428,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2388,9 +4437,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.coshLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCOSHAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCOSH(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCOSH(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openCOSH(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCOSHAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openCOSH(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openCOSHAndFill(history: inReal)
             return try leg.verify(
@@ -2399,7 +4466,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2408,12 +4475,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.crsiLookback(period: try fields.integer("optInTimePeriod", default: 3), streakPeriod: try fields.integer("optInStreakPeriod", default: 2), rankPeriod: try fields.integer("optInRankPeriod", default: 100))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 3)
+            let optInStreakPeriod = try fields.integer("optInStreakPeriod", default: 2)
+            let optInRankPeriod = try fields.integer("optInRankPeriod", default: 100)
+            switch operation {
+            case .fill:
+                let result = try context.openCRSIAndFill(history: inReal, period: optInTimePeriod, streakPeriod: optInStreakPeriod, rankPeriod: optInRankPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCRSI(history: inReal, period: optInTimePeriod, streakPeriod: optInStreakPeriod, rankPeriod: optInRankPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCRSI(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, streakPeriod: optInStreakPeriod, rankPeriod: optInRankPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 3)
             let optInStreakPeriod = try fields.integer("optInStreakPeriod", default: 2)
             let optInRankPeriod = try fields.integer("optInRankPeriod", default: 100)
             try leg.checkShortHistory { _ = try context.openCRSI(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, streakPeriod: optInStreakPeriod, rankPeriod: optInRankPeriod) }
+            try leg.checkShortHistory { _ = try context.openCRSIAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, streakPeriod: optInStreakPeriod, rankPeriod: optInRankPeriod) }
             let stream = try context.openCRSI(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, streakPeriod: optInStreakPeriod, rankPeriod: optInRankPeriod)
             let filled = try context.openCRSIAndFill(history: inReal, period: optInTimePeriod, streakPeriod: optInStreakPeriod, rankPeriod: optInRankPeriod)
             return try leg.verify(
@@ -2422,7 +4510,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2431,10 +4519,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.ctiLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openCTIAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCTI(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCTI(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openCTI(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openCTIAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openCTI(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openCTIAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2443,7 +4550,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2452,9 +4559,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.cumsumLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openCUMSUMAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCUMSUM(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCUMSUM(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openCUMSUM(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openCUMSUMAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openCUMSUM(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openCUMSUMAndFill(history: inReal)
             return try leg.verify(
@@ -2463,7 +4588,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2472,12 +4597,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.cviLookback(period: try fields.integer("optInTimePeriod", default: 10), rocPeriod: try fields.integer("optInROCPeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            let optInROCPeriod = try fields.integer("optInROCPeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openCVIAndFill(high: inHigh, low: inLow, period: optInTimePeriod, rocPeriod: optInROCPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openCVI(high: inHigh, low: inLow, period: optInTimePeriod, rocPeriod: optInROCPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openCVI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod, rocPeriod: optInROCPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             let optInROCPeriod = try fields.integer("optInROCPeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openCVI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod, rocPeriod: optInROCPeriod) }
+            try leg.checkShortHistory { _ = try context.openCVIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod, rocPeriod: optInROCPeriod) }
             let stream = try context.openCVI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod, rocPeriod: optInROCPeriod)
             let filled = try context.openCVIAndFill(high: inHigh, low: inLow, period: optInTimePeriod, rocPeriod: optInROCPeriod)
             return try leg.verify(
@@ -2486,7 +4632,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -2496,10 +4642,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.demaLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openDEMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openDEMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openDEMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openDEMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openDEMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openDEMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openDEMAAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2508,7 +4673,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2517,10 +4682,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.divLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal0 = try inputs[0].realValues()
+            let inReal1 = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openDIVAndFill(inReal0, inReal1).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openDIV(inReal0, inReal1)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openDIV(Array(inReal0.prefix(first + 1)), Array(inReal1.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal0[index], inReal1[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal0 = try leg.inputs[0].realValues()
             let inReal1 = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openDIV(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openDIVAndFill(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
             let stream = try context.openDIV(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)))
             let filled = try context.openDIVAndFill(inReal0, inReal1)
             return try leg.verify(
@@ -2529,7 +4713,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
                 update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
-                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+                rejections: [("inReal0", { stream, index, invalid in _ = try stream.peek(invalid, inReal1[index]) }, { stream, index, invalid in _ = try stream.update(invalid, inReal1[index]) }), ("inReal1", { stream, index, invalid in _ = try stream.peek(inReal0[index], invalid) }, { stream, index, invalid in _ = try stream.update(inReal0[index], invalid) })]
             )
         }
     ),
@@ -2538,11 +4722,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.donchianLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openDONCHIANAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values.realUpperBand), .real(values.realMiddleBand), .real(values.realLowerBand)] }(result.values))
+            case .open:
+                _ = try context.openDONCHIAN(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openDONCHIAN(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (DONCHIANValue) -> [Scalar] = { value in [.real(value.realUpperBand), .real(value.realMiddleBand), .real(value.realLowerBand)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openDONCHIAN(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openDONCHIANAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openDONCHIAN(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openDONCHIANAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -2551,7 +4755,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: DONCHIANValue) in [.real(value.realUpperBand), .real(value.realMiddleBand), .real(value.realLowerBand)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -2560,6 +4764,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.doscLookback(period: try fields.integer("optInTimePeriod", default: 14), firstPeriod: try fields.integer("optInFirstPeriod", default: 5), secondPeriod: try fields.integer("optInSecondPeriod", default: 3), signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let optInFirstPeriod = try fields.integer("optInFirstPeriod", default: 5)
+            let optInSecondPeriod = try fields.integer("optInSecondPeriod", default: 3)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
+            switch operation {
+            case .fill:
+                let result = try context.openDOSCAndFill(history: inReal, period: optInTimePeriod, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod, signalPeriod: optInSignalPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openDOSC(history: inReal, period: optInTimePeriod, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod, signalPeriod: optInSignalPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openDOSC(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod, signalPeriod: optInSignalPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -2567,6 +4792,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInSecondPeriod = try fields.integer("optInSecondPeriod", default: 3)
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
             try leg.checkShortHistory { _ = try context.openDOSC(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod, signalPeriod: optInSignalPeriod) }
+            try leg.checkShortHistory { _ = try context.openDOSCAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod, signalPeriod: optInSignalPeriod) }
             let stream = try context.openDOSC(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod, signalPeriod: optInSignalPeriod)
             let filled = try context.openDOSCAndFill(history: inReal, period: optInTimePeriod, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod, signalPeriod: optInSignalPeriod)
             return try leg.verify(
@@ -2575,7 +4801,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2584,10 +4810,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.dpoLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openDPOAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openDPO(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openDPO(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openDPO(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openDPOAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openDPO(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openDPOAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2596,7 +4841,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2606,12 +4851,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.dxLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openDXAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openDX(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openDX(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openDX(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openDXAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openDX(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openDXAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -2620,7 +4886,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2629,11 +4895,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.efiLookback(period: try fields.integer("optInTimePeriod", default: 13))
         },
+        open: { context, fields, inputs, operation in
+            let inClose = try inputs[0].realValues()
+            let inVolume = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 13)
+            switch operation {
+            case .fill:
+                let result = try context.openEFIAndFill(close: inClose, volume: inVolume, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openEFI(close: inClose, volume: inVolume, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openEFI(close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(close: inClose[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inClose = try leg.inputs[0].realValues()
             let inVolume = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 13)
             try leg.checkShortHistory { _ = try context.openEFI(close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openEFIAndFill(close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openEFI(close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openEFIAndFill(close: inClose, volume: inVolume, period: optInTimePeriod)
             return try leg.verify(
@@ -2642,7 +4928,48 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inClose", { stream, index in _ = try stream.update(close: .nan, volume: inVolume[index]) })
+                rejections: [("inClose", { stream, index, invalid in _ = try stream.peek(close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(close: inClose[index], volume: invalid) })]
+            )
+        }
+    ),
+    "EMA": StreamBinding(
+        unstableFunction: .ema,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.emaLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openEMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openEMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openEMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openEMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openEMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openEMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openEMAAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2651,6 +4978,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.emvLookback(period: try fields.integer("optInTimePeriod", default: 14), volumeDivisor: try fields.real("optInVolumeDivisor", default: 10000.0))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inVolume = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let optInVolumeDivisor = try fields.real("optInVolumeDivisor", default: 10000.0)
+            switch operation {
+            case .fill:
+                let result = try context.openEMVAndFill(high: inHigh, low: inLow, volume: inVolume, period: optInTimePeriod, volumeDivisor: optInVolumeDivisor).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openEMV(high: inHigh, low: inLow, volume: inVolume, period: optInTimePeriod, volumeDivisor: optInVolumeDivisor)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openEMV(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)), period: optInTimePeriod, volumeDivisor: optInVolumeDivisor)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -2658,6 +5006,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             let optInVolumeDivisor = try fields.real("optInVolumeDivisor", default: 10000.0)
             try leg.checkShortHistory { _ = try context.openEMV(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod, volumeDivisor: optInVolumeDivisor) }
+            try leg.checkShortHistory { _ = try context.openEMVAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod, volumeDivisor: optInVolumeDivisor) }
             let stream = try context.openEMV(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)), period: optInTimePeriod, volumeDivisor: optInVolumeDivisor)
             let filled = try context.openEMVAndFill(high: inHigh, low: inLow, volume: inVolume, period: optInTimePeriod, volumeDivisor: optInVolumeDivisor)
             return try leg.verify(
@@ -2666,7 +5015,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], volume: inVolume[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], volume: inVolume[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], volume: inVolume[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], volume: invalid) })]
             )
         }
     ),
@@ -2675,10 +5024,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.erLookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openERAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openER(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openER(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openER(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openERAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openER(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openERAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2687,7 +5055,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2696,12 +5064,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.eriLookback(period: try fields.integer("optInTimePeriod", default: 13))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 13)
+            switch operation {
+            case .fill:
+                let result = try context.openERIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values.bullPower), .real(values.bearPower)] }(result.values))
+            case .open:
+                _ = try context.openERI(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openERI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (ERIValue) -> [Scalar] = { value in [.real(value.bullPower), .real(value.bearPower)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 13)
             try leg.checkShortHistory { _ = try context.openERI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openERIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openERI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openERIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -2710,7 +5099,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: ERIValue) in [.real(value.bullPower), .real(value.bearPower)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2719,9 +5108,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.expLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openEXPAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openEXP(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openEXP(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openEXP(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openEXPAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openEXP(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openEXPAndFill(history: inReal)
             return try leg.verify(
@@ -2730,7 +5137,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2740,11 +5147,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.fisherLookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openFISHERAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values.fisher), .real(values.trigger)] }(result.values))
+            case .open:
+                _ = try context.openFISHER(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openFISHER(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (FISHERValue) -> [Scalar] = { value in [.real(value.fisher), .real(value.trigger)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openFISHER(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openFISHERAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openFISHER(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openFISHERAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -2753,7 +5180,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: FISHERValue) in [.real(value.fisher), .real(value.trigger)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -2762,9 +5189,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.floorLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openFLOORAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openFLOOR(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openFLOOR(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openFLOOR(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openFLOORAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openFLOOR(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openFLOORAndFill(history: inReal)
             return try leg.verify(
@@ -2773,7 +5218,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2782,10 +5227,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.foscLookback(period: try fields.integer("optInTimePeriod", default: 5))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
+            switch operation {
+            case .fill:
+                let result = try context.openFOSCAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openFOSC(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openFOSC(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
             try leg.checkShortHistory { _ = try context.openFOSC(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openFOSCAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openFOSC(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openFOSCAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2794,7 +5258,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2803,12 +5267,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.fractalLookback(leftBars: try fields.integer("optInLeftBars", default: 2), rightBars: try fields.integer("optInRightBars", default: 2))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInLeftBars = try fields.integer("optInLeftBars", default: 2)
+            let optInRightBars = try fields.integer("optInRightBars", default: 2)
+            switch operation {
+            case .fill:
+                let result = try context.openFRACTALAndFill(high: inHigh, low: inLow, leftBars: optInLeftBars, rightBars: optInRightBars).result
+                return (result.outputOffset, { values in [.integer(values.swingHigh), .integer(values.swingLow)] }(result.values))
+            case .open:
+                _ = try context.openFRACTAL(high: inHigh, low: inLow, leftBars: optInLeftBars, rightBars: optInRightBars)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openFRACTAL(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), leftBars: optInLeftBars, rightBars: optInRightBars)
+                let scalars: (FRACTALValue) -> [Scalar] = { value in [.integer(value.swingHigh), .integer(value.swingLow)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInLeftBars = try fields.integer("optInLeftBars", default: 2)
             let optInRightBars = try fields.integer("optInRightBars", default: 2)
             try leg.checkShortHistory { _ = try context.openFRACTAL(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), leftBars: optInLeftBars, rightBars: optInRightBars) }
+            try leg.checkShortHistory { _ = try context.openFRACTALAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), leftBars: optInLeftBars, rightBars: optInRightBars) }
             let stream = try context.openFRACTAL(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), leftBars: optInLeftBars, rightBars: optInRightBars)
             let filled = try context.openFRACTALAndFill(high: inHigh, low: inLow, leftBars: optInLeftBars, rightBars: optInRightBars)
             return try leg.verify(
@@ -2817,7 +5302,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: FRACTALValue) in [.integer(value.swingHigh), .integer(value.swingLow)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -2827,11 +5312,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.framaLookback(period: try fields.integer("optInTimePeriod", default: 16))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 16)
+            switch operation {
+            case .fill:
+                let result = try context.openFRAMAAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openFRAMA(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openFRAMA(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 16)
             try leg.checkShortHistory { _ = try context.openFRAMA(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openFRAMAAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openFRAMA(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openFRAMAAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -2840,7 +5345,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -2850,12 +5355,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.haLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openHAAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.real(values.open), .real(values.high), .real(values.low), .real(values.close)] }(result.values))
+            case .open:
+                _ = try context.openHA(open: inOpen, high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openHA(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (HAValue) -> [Scalar] = { value in [.real(value.open), .real(value.high), .real(value.low), .real(value.close)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
             let inLow = try leg.inputs[2].realValues()
             let inClose = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openHA(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openHAAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openHA(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openHAAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -2864,7 +5390,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: HAValue) in [.real(value.open), .real(value.high), .real(value.low), .real(value.close)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -2873,10 +5399,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.hmaLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openHMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openHMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openHMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openHMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openHMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openHMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openHMAAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -2885,7 +5430,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2895,9 +5440,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.ht_dcperiodLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openHT_DCPERIODAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openHT_DCPERIOD(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openHT_DCPERIOD(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openHT_DCPERIOD(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openHT_DCPERIODAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openHT_DCPERIOD(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openHT_DCPERIODAndFill(history: inReal)
             return try leg.verify(
@@ -2906,7 +5469,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2916,9 +5479,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.ht_dcphaseLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openHT_DCPHASEAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openHT_DCPHASE(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openHT_DCPHASE(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openHT_DCPHASE(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openHT_DCPHASEAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openHT_DCPHASE(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openHT_DCPHASEAndFill(history: inReal)
             return try leg.verify(
@@ -2927,7 +5508,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2937,9 +5518,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.ht_phasorLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openHT_PHASORAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values.inPhase), .real(values.quadrature)] }(result.values))
+            case .open:
+                _ = try context.openHT_PHASOR(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openHT_PHASOR(history: Array(inReal.prefix(first + 1)))
+                let scalars: (HT_PHASORValue) -> [Scalar] = { value in [.real(value.inPhase), .real(value.quadrature)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openHT_PHASOR(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openHT_PHASORAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openHT_PHASOR(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openHT_PHASORAndFill(history: inReal)
             return try leg.verify(
@@ -2948,7 +5547,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: HT_PHASORValue) in [.real(value.inPhase), .real(value.quadrature)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2958,9 +5557,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.ht_sineLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openHT_SINEAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values.sine), .real(values.leadSine)] }(result.values))
+            case .open:
+                _ = try context.openHT_SINE(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openHT_SINE(history: Array(inReal.prefix(first + 1)))
+                let scalars: (HT_SINEValue) -> [Scalar] = { value in [.real(value.sine), .real(value.leadSine)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openHT_SINE(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openHT_SINEAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openHT_SINE(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openHT_SINEAndFill(history: inReal)
             return try leg.verify(
@@ -2969,7 +5586,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: HT_SINEValue) in [.real(value.sine), .real(value.leadSine)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -2979,9 +5596,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.ht_trendlineLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openHT_TRENDLINEAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openHT_TRENDLINE(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openHT_TRENDLINE(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openHT_TRENDLINE(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openHT_TRENDLINEAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openHT_TRENDLINE(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openHT_TRENDLINEAndFill(history: inReal)
             return try leg.verify(
@@ -2990,7 +5625,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3000,9 +5635,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.ht_trendmodeLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openHT_TRENDMODEAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openHT_TRENDMODE(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openHT_TRENDMODE(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openHT_TRENDMODE(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openHT_TRENDMODEAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openHT_TRENDMODE(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openHT_TRENDMODEAndFill(history: inReal)
             return try leg.verify(
@@ -3011,7 +5664,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3020,11 +5673,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.ibsLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openIBSAndFill(high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openIBS(high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openIBS(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             try leg.checkShortHistory { _ = try context.openIBS(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openIBSAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openIBS(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openIBSAndFill(high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -3033,7 +5706,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -3042,6 +5715,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.ichimokuLookback(tenkanPeriod: try fields.integer("optInTenkanPeriod", default: 9), kijunPeriod: try fields.integer("optInKijunPeriod", default: 26), senkouBPeriod: try fields.integer("optInSenkouBPeriod", default: 52))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTenkanPeriod = try fields.integer("optInTenkanPeriod", default: 9)
+            let optInKijunPeriod = try fields.integer("optInKijunPeriod", default: 26)
+            let optInSenkouBPeriod = try fields.integer("optInSenkouBPeriod", default: 52)
+            switch operation {
+            case .fill:
+                let result = try context.openICHIMOKUAndFill(high: inHigh, low: inLow, tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod).result
+                return (result.outputOffset, { values in [.real(values.tenkanSen), .real(values.kijunSen), .real(values.senkouSpanA), .real(values.senkouSpanB)] }(result.values))
+            case .open:
+                _ = try context.openICHIMOKU(high: inHigh, low: inLow, tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openICHIMOKU(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod)
+                let scalars: (ICHIMOKUValue) -> [Scalar] = { value in [.real(value.tenkanSen), .real(value.kijunSen), .real(value.senkouSpanA), .real(value.senkouSpanB)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -3049,6 +5743,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInKijunPeriod = try fields.integer("optInKijunPeriod", default: 26)
             let optInSenkouBPeriod = try fields.integer("optInSenkouBPeriod", default: 52)
             try leg.checkShortHistory { _ = try context.openICHIMOKU(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod) }
+            try leg.checkShortHistory { _ = try context.openICHIMOKUAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod) }
             let stream = try context.openICHIMOKU(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod)
             let filled = try context.openICHIMOKUAndFill(high: inHigh, low: inLow, tenkanPeriod: optInTenkanPeriod, kijunPeriod: optInKijunPeriod, senkouBPeriod: optInSenkouBPeriod)
             return try leg.verify(
@@ -3057,7 +5752,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: ICHIMOKUValue) in [.real(value.tenkanSen), .real(value.kijunSen), .real(value.senkouSpanA), .real(value.senkouSpanB)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -3066,11 +5761,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.imiLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inClose = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openIMIAndFill(open: inOpen, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openIMI(open: inOpen, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openIMI(open: Array(inOpen.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inClose = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openIMI(open: Array(inOpen.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openIMIAndFill(open: Array(inOpen.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openIMI(open: Array(inOpen.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openIMIAndFill(open: inOpen, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -3079,7 +5794,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], close: invalid) })]
             )
         }
     ),
@@ -3089,10 +5804,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.kamaLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openKAMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openKAMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openKAMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openKAMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openKAMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openKAMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openKAMAAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3101,7 +5835,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3111,6 +5845,28 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.kcLookback(period: try fields.integer("optInTimePeriod", default: 20), atrPeriod: try fields.integer("optInATRPeriod", default: 10), nbDev: try fields.real("optInNbDev", default: 2.0))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            let optInATRPeriod = try fields.integer("optInATRPeriod", default: 10)
+            let optInNbDev = try fields.real("optInNbDev", default: 2.0)
+            switch operation {
+            case .fill:
+                let result = try context.openKCAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev).result
+                return (result.outputOffset, { values in [.real(values.realUpperBand), .real(values.realMiddleBand), .real(values.realLowerBand)] }(result.values))
+            case .open:
+                _ = try context.openKC(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openKC(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev)
+                let scalars: (KCValue) -> [Scalar] = { value in [.real(value.realUpperBand), .real(value.realMiddleBand), .real(value.realLowerBand)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -3119,6 +5875,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInATRPeriod = try fields.integer("optInATRPeriod", default: 10)
             let optInNbDev = try fields.real("optInNbDev", default: 2.0)
             try leg.checkShortHistory { _ = try context.openKC(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev) }
+            try leg.checkShortHistory { _ = try context.openKCAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev) }
             let stream = try context.openKC(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev)
             let filled = try context.openKCAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, atrPeriod: optInATRPeriod, nbDev: optInNbDev)
             return try leg.verify(
@@ -3127,7 +5884,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: KCValue) in [.real(value.realUpperBand), .real(value.realMiddleBand), .real(value.realLowerBand)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -3135,6 +5892,30 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.kdjLookback(fastKPeriod: try fields.integer("optInFastK_Period", default: 9), slowKPeriod: try fields.integer("optInSlowK_Period", default: 3), slowKMAType: try fields.movingAverageType("optInSlowK_MAType", default: 13), slowDPeriod: try fields.integer("optInSlowD_Period", default: 3), slowDMAType: try fields.movingAverageType("optInSlowD_MAType", default: 13))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInFastK_Period = try fields.integer("optInFastK_Period", default: 9)
+            let optInSlowK_Period = try fields.integer("optInSlowK_Period", default: 3)
+            let optInSlowK_MAType = try fields.movingAverageType("optInSlowK_MAType", default: 13)
+            let optInSlowD_Period = try fields.integer("optInSlowD_Period", default: 3)
+            let optInSlowD_MAType = try fields.movingAverageType("optInSlowD_MAType", default: 13)
+            switch operation {
+            case .fill:
+                let result = try context.openKDJAndFill(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType).result
+                return (result.outputOffset, { values in [.real(values.k), .real(values.d), .real(values.j)] }(result.values))
+            case .open:
+                _ = try context.openKDJ(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openKDJ(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+                let scalars: (KDJValue) -> [Scalar] = { value in [.real(value.k), .real(value.d), .real(value.j)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -3146,6 +5927,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInSlowD_Period = try fields.integer("optInSlowD_Period", default: 3)
             let optInSlowD_MAType = try fields.movingAverageType("optInSlowD_MAType", default: 13)
             try leg.checkShortHistory { _ = try context.openKDJ(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType) }
+            try leg.checkShortHistory { _ = try context.openKDJAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType) }
             let stream = try context.openKDJ(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
             let filled = try context.openKDJAndFill(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
             return try leg.verify(
@@ -3154,7 +5936,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: KDJValue) in [.real(value.k), .real(value.d), .real(value.j)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -3162,6 +5944,32 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.kstLookback(rOC1Period: try fields.integer("optInROC1Period", default: 10), rOC2Period: try fields.integer("optInROC2Period", default: 15), rOC3Period: try fields.integer("optInROC3Period", default: 20), rOC4Period: try fields.integer("optInROC4Period", default: 30), sMA1Period: try fields.integer("optInSMA1Period", default: 10), sMA2Period: try fields.integer("optInSMA2Period", default: 10), sMA3Period: try fields.integer("optInSMA3Period", default: 10), sMA4Period: try fields.integer("optInSMA4Period", default: 15), signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
+        },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInROC1Period = try fields.integer("optInROC1Period", default: 10)
+            let optInROC2Period = try fields.integer("optInROC2Period", default: 15)
+            let optInROC3Period = try fields.integer("optInROC3Period", default: 20)
+            let optInROC4Period = try fields.integer("optInROC4Period", default: 30)
+            let optInSMA1Period = try fields.integer("optInSMA1Period", default: 10)
+            let optInSMA2Period = try fields.integer("optInSMA2Period", default: 10)
+            let optInSMA3Period = try fields.integer("optInSMA3Period", default: 10)
+            let optInSMA4Period = try fields.integer("optInSMA4Period", default: 15)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
+            switch operation {
+            case .fill:
+                let result = try context.openKSTAndFill(history: inReal, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod).result
+                return (result.outputOffset, { values in [.real(values.kst), .real(values.signal)] }(result.values))
+            case .open:
+                _ = try context.openKST(history: inReal, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openKST(history: Array(inReal.prefix(first + 1)), rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod)
+                let scalars: (KSTValue) -> [Scalar] = { value in [.real(value.kst), .real(value.signal)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
@@ -3175,6 +5983,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInSMA4Period = try fields.integer("optInSMA4Period", default: 15)
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
             try leg.checkShortHistory { _ = try context.openKST(history: Array(inReal.prefix(leg.offset)), rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod) }
+            try leg.checkShortHistory { _ = try context.openKSTAndFill(history: Array(inReal.prefix(leg.offset)), rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod) }
             let stream = try context.openKST(history: Array(inReal.prefix(leg.warmup)), rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod)
             let filled = try context.openKSTAndFill(history: inReal, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, sMA1Period: optInSMA1Period, sMA2Period: optInSMA2Period, sMA3Period: optInSMA3Period, sMA4Period: optInSMA4Period, signalPeriod: optInSignalPeriod)
             return try leg.verify(
@@ -3183,7 +5992,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: KSTValue) in [.real(value.kst), .real(value.signal)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3191,6 +6000,34 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.kstextLookback(rOC1Period: try fields.integer("optInROC1Period", default: 10), rOC2Period: try fields.integer("optInROC2Period", default: 15), rOC3Period: try fields.integer("optInROC3Period", default: 20), rOC4Period: try fields.integer("optInROC4Period", default: 30), mA1Period: try fields.integer("optInMA1Period", default: 10), mA2Period: try fields.integer("optInMA2Period", default: 10), mA3Period: try fields.integer("optInMA3Period", default: 10), mA4Period: try fields.integer("optInMA4Period", default: 15), signalPeriod: try fields.integer("optInSignalPeriod", default: 9), rOCMAType: try fields.movingAverageType("optInROCMAType", default: 0), signalMAType: try fields.movingAverageType("optInSignalMAType", default: 0))
+        },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInROC1Period = try fields.integer("optInROC1Period", default: 10)
+            let optInROC2Period = try fields.integer("optInROC2Period", default: 15)
+            let optInROC3Period = try fields.integer("optInROC3Period", default: 20)
+            let optInROC4Period = try fields.integer("optInROC4Period", default: 30)
+            let optInMA1Period = try fields.integer("optInMA1Period", default: 10)
+            let optInMA2Period = try fields.integer("optInMA2Period", default: 10)
+            let optInMA3Period = try fields.integer("optInMA3Period", default: 10)
+            let optInMA4Period = try fields.integer("optInMA4Period", default: 15)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
+            let optInROCMAType = try fields.movingAverageType("optInROCMAType", default: 0)
+            let optInSignalMAType = try fields.movingAverageType("optInSignalMAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openKSTEXTAndFill(history: inReal, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType).result
+                return (result.outputOffset, { values in [.real(values.kst), .real(values.signal)] }(result.values))
+            case .open:
+                _ = try context.openKSTEXT(history: inReal, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openKSTEXT(history: Array(inReal.prefix(first + 1)), rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType)
+                let scalars: (KSTEXTValue) -> [Scalar] = { value in [.real(value.kst), .real(value.signal)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
@@ -3206,6 +6043,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInROCMAType = try fields.movingAverageType("optInROCMAType", default: 0)
             let optInSignalMAType = try fields.movingAverageType("optInSignalMAType", default: 0)
             try leg.checkShortHistory { _ = try context.openKSTEXT(history: Array(inReal.prefix(leg.offset)), rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType) }
+            try leg.checkShortHistory { _ = try context.openKSTEXTAndFill(history: Array(inReal.prefix(leg.offset)), rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType) }
             let stream = try context.openKSTEXT(history: Array(inReal.prefix(leg.warmup)), rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType)
             let filled = try context.openKSTEXTAndFill(history: inReal, rOC1Period: optInROC1Period, rOC2Period: optInROC2Period, rOC3Period: optInROC3Period, rOC4Period: optInROC4Period, mA1Period: optInMA1Period, mA2Period: optInMA2Period, mA3Period: optInMA3Period, mA4Period: optInMA4Period, signalPeriod: optInSignalPeriod, rOCMAType: optInROCMAType, signalMAType: optInSignalMAType)
             return try leg.verify(
@@ -3214,7 +6052,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: KSTEXTValue) in [.real(value.kst), .real(value.signal)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3223,10 +6061,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.kurtosisLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openKURTOSISAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openKURTOSIS(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openKURTOSIS(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openKURTOSIS(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openKURTOSISAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openKURTOSIS(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openKURTOSISAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3235,7 +6092,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3243,6 +6100,29 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.kvoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 34), slowPeriod: try fields.integer("optInSlowPeriod", default: 55), signalPeriod: try fields.integer("optInSignalPeriod", default: 13))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let inVolume = try inputs[3].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 34)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 55)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 13)
+            switch operation {
+            case .fill:
+                let result = try context.openKVOAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod).result
+                return (result.outputOffset, { values in [.real(values.kvo), .real(values.signal)] }(result.values))
+            case .open:
+                _ = try context.openKVO(high: inHigh, low: inLow, close: inClose, volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openKVO(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+                let scalars: (KVOValue) -> [Scalar] = { value in [.real(value.kvo), .real(value.signal)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -3253,6 +6133,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 55)
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 13)
             try leg.checkShortHistory { _ = try context.openKVO(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod) }
+            try leg.checkShortHistory { _ = try context.openKVOAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod) }
             let stream = try context.openKVO(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
             let filled = try context.openKVOAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
             return try leg.verify(
@@ -3261,7 +6142,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: KVOValue) in [.real(value.kvo), .real(value.signal)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index], volume: inVolume[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -3270,10 +6151,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.linearregLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openLINEARREGAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openLINEARREG(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openLINEARREG(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openLINEARREG(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openLINEARREGAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openLINEARREG(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openLINEARREGAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3282,7 +6182,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3291,10 +6191,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.linearreg_angleLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openLINEARREG_ANGLEAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openLINEARREG_ANGLE(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openLINEARREG_ANGLE(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openLINEARREG_ANGLE(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openLINEARREG_ANGLEAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openLINEARREG_ANGLE(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openLINEARREG_ANGLEAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3303,7 +6222,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3312,10 +6231,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.linearreg_interceptLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openLINEARREG_INTERCEPTAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openLINEARREG_INTERCEPT(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openLINEARREG_INTERCEPT(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openLINEARREG_INTERCEPT(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openLINEARREG_INTERCEPTAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openLINEARREG_INTERCEPT(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openLINEARREG_INTERCEPTAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3324,7 +6262,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3333,10 +6271,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.linearreg_slopeLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openLINEARREG_SLOPEAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openLINEARREG_SLOPE(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openLINEARREG_SLOPE(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openLINEARREG_SLOPE(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openLINEARREG_SLOPEAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openLINEARREG_SLOPE(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openLINEARREG_SLOPEAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3345,7 +6302,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3354,9 +6311,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.lnLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openLNAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openLN(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openLN(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openLN(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openLNAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openLN(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openLNAndFill(history: inReal)
             return try leg.verify(
@@ -3365,7 +6340,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3374,9 +6349,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.log10Lookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openLOG10AndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openLOG10(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openLOG10(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openLOG10(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openLOG10AndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openLOG10(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openLOG10AndFill(history: inReal)
             return try leg.verify(
@@ -3385,7 +6378,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3395,11 +6388,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.maLookback(period: try fields.integer("optInTimePeriod", default: 30), maType: try fields.movingAverageType("optInMAType", default: 0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openMAAndFill(history: inReal, period: optInTimePeriod, maType: optInMAType).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMA(history: inReal, period: optInTimePeriod, maType: optInMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, maType: optInMAType)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
             try leg.checkShortHistory { _ = try context.openMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, maType: optInMAType) }
+            try leg.checkShortHistory { _ = try context.openMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, maType: optInMAType) }
             let stream = try context.openMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, maType: optInMAType)
             let filled = try context.openMAAndFill(history: inReal, period: optInTimePeriod, maType: optInMAType)
             return try leg.verify(
@@ -3408,7 +6421,52 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
+            )
+        }
+    ),
+    "MACD": StreamBinding(
+        unstableFunction: .ema,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.macdLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
+        },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
+            switch operation {
+            case .fill:
+                let result = try context.openMACDAndFill(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod).result
+                return (result.outputOffset, { values in [.real(values.line), .real(values.signal), .real(values.histogram)] }(result.values))
+            case .open:
+                _ = try context.openMACD(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMACD(history: Array(inReal.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+                let scalars: (MACDValues<Double>) -> [Scalar] = { value in [.real(value.line), .real(value.signal), .real(value.histogram)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
+            try leg.checkShortHistory { _ = try context.openMACD(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod) }
+            try leg.checkShortHistory { _ = try context.openMACDAndFill(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod) }
+            let stream = try context.openMACD(history: Array(inReal.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+            let filled = try context.openMACDAndFill(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values.line), .real(values.signal), .real(values.histogram)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: MACDValues<Double>) in [.real(value.line), .real(value.signal), .real(value.histogram)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3416,6 +6474,29 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.macdextLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), fastMAType: try fields.movingAverageType("optInFastMAType", default: 0), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), slowMAType: try fields.movingAverageType("optInSlowMAType", default: 0), signalPeriod: try fields.integer("optInSignalPeriod", default: 9), signalMAType: try fields.movingAverageType("optInSignalMAType", default: 0))
+        },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
+            let optInFastMAType = try fields.movingAverageType("optInFastMAType", default: 0)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
+            let optInSlowMAType = try fields.movingAverageType("optInSlowMAType", default: 0)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
+            let optInSignalMAType = try fields.movingAverageType("optInSignalMAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openMACDEXTAndFill(history: inReal, fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType).result
+                return (result.outputOffset, { values in [.real(values.line), .real(values.signal), .real(values.histogram)] }(result.values))
+            case .open:
+                _ = try context.openMACDEXT(history: inReal, fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMACDEXT(history: Array(inReal.prefix(first + 1)), fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType)
+                let scalars: (MACDEXTValue) -> [Scalar] = { value in [.real(value.line), .real(value.signal), .real(value.histogram)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
@@ -3426,6 +6507,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
             let optInSignalMAType = try fields.movingAverageType("optInSignalMAType", default: 0)
             try leg.checkShortHistory { _ = try context.openMACDEXT(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType) }
+            try leg.checkShortHistory { _ = try context.openMACDEXTAndFill(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType) }
             let stream = try context.openMACDEXT(history: Array(inReal.prefix(leg.warmup)), fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType)
             let filled = try context.openMACDEXTAndFill(history: inReal, fastPeriod: optInFastPeriod, fastMAType: optInFastMAType, slowPeriod: optInSlowPeriod, slowMAType: optInSlowMAType, signalPeriod: optInSignalPeriod, signalMAType: optInSignalMAType)
             return try leg.verify(
@@ -3434,7 +6516,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: MACDEXTValue) in [.real(value.line), .real(value.signal), .real(value.histogram)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3443,10 +6525,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.macdfixLookback(signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
+            switch operation {
+            case .fill:
+                let result = try context.openMACDFIXAndFill(history: inReal, signalPeriod: optInSignalPeriod).result
+                return (result.outputOffset, { values in [.real(values.line), .real(values.signal), .real(values.histogram)] }(result.values))
+            case .open:
+                _ = try context.openMACDFIX(history: inReal, signalPeriod: optInSignalPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMACDFIX(history: Array(inReal.prefix(first + 1)), signalPeriod: optInSignalPeriod)
+                let scalars: (MACDFIXValue) -> [Scalar] = { value in [.real(value.line), .real(value.signal), .real(value.histogram)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
             try leg.checkShortHistory { _ = try context.openMACDFIX(history: Array(inReal.prefix(leg.offset)), signalPeriod: optInSignalPeriod) }
+            try leg.checkShortHistory { _ = try context.openMACDFIXAndFill(history: Array(inReal.prefix(leg.offset)), signalPeriod: optInSignalPeriod) }
             let stream = try context.openMACDFIX(history: Array(inReal.prefix(leg.warmup)), signalPeriod: optInSignalPeriod)
             let filled = try context.openMACDFIXAndFill(history: inReal, signalPeriod: optInSignalPeriod)
             return try leg.verify(
@@ -3455,7 +6556,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: MACDFIXValue) in [.real(value.line), .real(value.signal), .real(value.histogram)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3465,11 +6566,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.mamaLookback(fastLimit: try fields.real("optInFastLimit", default: 0.5), slowLimit: try fields.real("optInSlowLimit", default: 0.05))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInFastLimit = try fields.real("optInFastLimit", default: 0.5)
+            let optInSlowLimit = try fields.real("optInSlowLimit", default: 0.05)
+            switch operation {
+            case .fill:
+                let result = try context.openMAMAAndFill(history: inReal, fastLimit: optInFastLimit, slowLimit: optInSlowLimit).result
+                return (result.outputOffset, { values in [.real(values.mama), .real(values.fama)] }(result.values))
+            case .open:
+                _ = try context.openMAMA(history: inReal, fastLimit: optInFastLimit, slowLimit: optInSlowLimit)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMAMA(history: Array(inReal.prefix(first + 1)), fastLimit: optInFastLimit, slowLimit: optInSlowLimit)
+                let scalars: (MAMAValue) -> [Scalar] = { value in [.real(value.mama), .real(value.fama)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInFastLimit = try fields.real("optInFastLimit", default: 0.5)
             let optInSlowLimit = try fields.real("optInSlowLimit", default: 0.05)
             try leg.checkShortHistory { _ = try context.openMAMA(history: Array(inReal.prefix(leg.offset)), fastLimit: optInFastLimit, slowLimit: optInSlowLimit) }
+            try leg.checkShortHistory { _ = try context.openMAMAAndFill(history: Array(inReal.prefix(leg.offset)), fastLimit: optInFastLimit, slowLimit: optInSlowLimit) }
             let stream = try context.openMAMA(history: Array(inReal.prefix(leg.warmup)), fastLimit: optInFastLimit, slowLimit: optInSlowLimit)
             let filled = try context.openMAMAAndFill(history: inReal, fastLimit: optInFastLimit, slowLimit: optInSlowLimit)
             return try leg.verify(
@@ -3478,7 +6599,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: MAMAValue) in [.real(value.mama), .real(value.fama)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3487,11 +6608,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.marketfiLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inVolume = try inputs[2].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openMARKETFIAndFill(high: inHigh, low: inLow, volume: inVolume).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMARKETFI(high: inHigh, low: inLow, volume: inVolume)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMARKETFI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inVolume = try leg.inputs[2].realValues()
             try leg.checkShortHistory { _ = try context.openMARKETFI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openMARKETFIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
             let stream = try context.openMARKETFI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)))
             let filled = try context.openMARKETFIAndFill(high: inHigh, low: inLow, volume: inVolume)
             return try leg.verify(
@@ -3500,7 +6641,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], volume: inVolume[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], volume: inVolume[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], volume: inVolume[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], volume: invalid) })]
             )
         }
     ),
@@ -3509,12 +6650,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.massiLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 9), slowPeriod: try fields.integer("optInSlowPeriod", default: 25))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 9)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 25)
+            switch operation {
+            case .fill:
+                let result = try context.openMASSIAndFill(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMASSI(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMASSI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 9)
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 25)
             try leg.checkShortHistory { _ = try context.openMASSI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod) }
+            try leg.checkShortHistory { _ = try context.openMASSIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod) }
             let stream = try context.openMASSI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
             let filled = try context.openMASSIAndFill(high: inHigh, low: inLow, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod)
             return try leg.verify(
@@ -3523,7 +6685,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -3534,6 +6696,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.mavpLookback(minPeriod: try fields.integer("optInMinPeriod", default: 2), maxPeriod: try fields.integer("optInMaxPeriod", default: 30), maType: try fields.movingAverageType("optInMAType", default: 0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let inPeriods = try inputs[1].realValues()
+            let optInMinPeriod = try fields.integer("optInMinPeriod", default: 2)
+            let optInMaxPeriod = try fields.integer("optInMaxPeriod", default: 30)
+            let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openMAVPAndFill(history: inReal, periods: inPeriods, minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMAVP(history: inReal, periods: inPeriods, minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMAVP(history: Array(inReal.prefix(first + 1)), periods: Array(inPeriods.prefix(first + 1)), minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index], periods: inPeriods[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let inPeriods = try leg.inputs[1].realValues()
@@ -3541,6 +6724,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInMaxPeriod = try fields.integer("optInMaxPeriod", default: 30)
             let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
             try leg.checkShortHistory { _ = try context.openMAVP(history: Array(inReal.prefix(leg.offset)), periods: Array(inPeriods.prefix(leg.offset)), minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType) }
+            try leg.checkShortHistory { _ = try context.openMAVPAndFill(history: Array(inReal.prefix(leg.offset)), periods: Array(inPeriods.prefix(leg.offset)), minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType) }
             let stream = try context.openMAVP(history: Array(inReal.prefix(leg.warmup)), periods: Array(inPeriods.prefix(leg.warmup)), minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType)
             let filled = try context.openMAVPAndFill(history: inReal, periods: inPeriods, minPeriod: optInMinPeriod, maxPeriod: optInMaxPeriod, maType: optInMAType)
             return try leg.verify(
@@ -3549,7 +6733,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index], periods: inPeriods[index]) },
                 update: { stream, index in try stream.update(inReal[index], periods: inPeriods[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan, periods: inPeriods[index]) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid, periods: inPeriods[index]) }, { stream, index, invalid in _ = try stream.update(invalid, periods: inPeriods[index]) }), ("inPeriods", { stream, index, invalid in _ = try stream.peek(inReal[index], periods: invalid) }, { stream, index, invalid in _ = try stream.update(inReal[index], periods: invalid) })]
             )
         }
     ),
@@ -3558,10 +6742,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.maxLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openMAXAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMAX(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMAX(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openMAX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMAXAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMAX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMAXAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3570,7 +6773,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3579,10 +6782,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.maxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openMAXINDEXAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openMAXINDEX(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMAXINDEX(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openMAXINDEX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMAXINDEXAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMAXINDEX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMAXINDEXAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3591,7 +6813,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3601,10 +6823,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.mcgdLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openMCGDAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMCGD(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMCGD(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openMCGD(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMCGDAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMCGD(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMCGDAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3613,7 +6854,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3622,10 +6863,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.medianLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openMEDIANAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMEDIAN(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMEDIAN(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openMEDIAN(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMEDIANAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMEDIAN(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMEDIANAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3634,7 +6894,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3643,10 +6903,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.medpriceLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openMEDPRICEAndFill(high: inHigh, low: inLow).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMEDPRICE(high: inHigh, low: inLow)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMEDPRICE(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openMEDPRICE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openMEDPRICEAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset))) }
             let stream = try context.openMEDPRICE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)))
             let filled = try context.openMEDPRICEAndFill(high: inHigh, low: inLow)
             return try leg.verify(
@@ -3655,7 +6934,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -3664,6 +6943,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.mfiLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let inVolume = try inputs[3].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openMFIAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMFI(high: inHigh, low: inLow, close: inClose, volume: inVolume, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMFI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -3671,6 +6971,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inVolume = try leg.inputs[3].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openMFI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMFIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMFI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMFIAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume, period: optInTimePeriod)
             return try leg.verify(
@@ -3679,7 +6980,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index], volume: inVolume[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -3688,10 +6989,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.midpointLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openMIDPOINTAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMIDPOINT(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMIDPOINT(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openMIDPOINT(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMIDPOINTAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMIDPOINT(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMIDPOINTAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3700,7 +7020,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3709,11 +7029,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.midpriceLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openMIDPRICEAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMIDPRICE(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMIDPRICE(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openMIDPRICE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMIDPRICEAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMIDPRICE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMIDPRICEAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -3722,7 +7062,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -3731,10 +7071,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.minLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openMINAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMIN(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMIN(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openMIN(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMINAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMIN(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMINAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3743,7 +7102,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3752,10 +7111,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.minindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openMININDEXAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.integer(values)] }(result.values))
+            case .open:
+                _ = try context.openMININDEX(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMININDEX(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Int) -> [Scalar] = { value in [.integer(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openMININDEX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMININDEXAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMININDEX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMININDEXAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3764,7 +7142,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3773,10 +7151,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.minmaxLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openMINMAXAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values.min), .real(values.max)] }(result.values))
+            case .open:
+                _ = try context.openMINMAX(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMINMAX(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (MINMAXValue) -> [Scalar] = { value in [.real(value.min), .real(value.max)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openMINMAX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMINMAXAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMINMAX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMINMAXAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3785,7 +7182,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: MINMAXValue) in [.real(value.min), .real(value.max)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3794,10 +7191,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.minmaxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openMINMAXINDEXAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.integer(values.minIdx), .integer(values.maxIdx)] }(result.values))
+            case .open:
+                _ = try context.openMINMAXINDEX(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMINMAXINDEX(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (MINMAXINDEXValue) -> [Scalar] = { value in [.integer(value.minIdx), .integer(value.maxIdx)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openMINMAXINDEX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMINMAXINDEXAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMINMAXINDEX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMINMAXINDEXAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3806,7 +7222,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: MINMAXINDEXValue) in [.integer(value.minIdx), .integer(value.maxIdx)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3816,12 +7232,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.minus_diLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openMINUS_DIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMINUS_DI(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMINUS_DI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openMINUS_DI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMINUS_DIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMINUS_DI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMINUS_DIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -3830,7 +7267,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -3840,11 +7277,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.minus_dmLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openMINUS_DMAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMINUS_DM(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMINUS_DM(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openMINUS_DM(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMINUS_DMAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMINUS_DM(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMINUS_DMAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -3853,7 +7310,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -3862,10 +7319,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.momLookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openMOMAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMOM(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMOM(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openMOM(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openMOMAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openMOM(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openMOMAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -3874,7 +7350,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3883,10 +7359,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.multLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal0 = try inputs[0].realValues()
+            let inReal1 = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openMULTAndFill(inReal0, inReal1).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openMULT(inReal0, inReal1)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openMULT(Array(inReal0.prefix(first + 1)), Array(inReal1.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal0[index], inReal1[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal0 = try leg.inputs[0].realValues()
             let inReal1 = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openMULT(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openMULTAndFill(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
             let stream = try context.openMULT(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)))
             let filled = try context.openMULTAndFill(inReal0, inReal1)
             return try leg.verify(
@@ -3895,7 +7390,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
                 update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
-                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+                rejections: [("inReal0", { stream, index, invalid in _ = try stream.peek(invalid, inReal1[index]) }, { stream, index, invalid in _ = try stream.update(invalid, inReal1[index]) }), ("inReal1", { stream, index, invalid in _ = try stream.peek(inReal0[index], invalid) }, { stream, index, invalid in _ = try stream.update(inReal0[index], invalid) })]
             )
         }
     ),
@@ -3905,12 +7400,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.natrLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openNATRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openNATR(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openNATR(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openNATR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openNATRAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openNATR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openNATRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -3919,7 +7435,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -3928,10 +7444,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.nviLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inClose = try inputs[0].realValues()
+            let inVolume = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openNVIAndFill(close: inClose, volume: inVolume).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openNVI(close: inClose, volume: inVolume)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openNVI(close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(close: inClose[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inClose = try leg.inputs[0].realValues()
             let inVolume = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openNVI(close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openNVIAndFill(close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
             let stream = try context.openNVI(close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)))
             let filled = try context.openNVIAndFill(close: inClose, volume: inVolume)
             return try leg.verify(
@@ -3940,7 +7475,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inClose", { stream, index in _ = try stream.update(close: .nan, volume: inVolume[index]) })
+                rejections: [("inClose", { stream, index, invalid in _ = try stream.peek(close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -3949,10 +7484,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.obvLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let inVolume = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openOBVAndFill(inReal, volume: inVolume).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openOBV(inReal, volume: inVolume)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openOBV(Array(inReal.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let inVolume = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openOBV(Array(inReal.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openOBVAndFill(Array(inReal.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
             let stream = try context.openOBV(Array(inReal.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)))
             let filled = try context.openOBVAndFill(inReal, volume: inVolume)
             return try leg.verify(
@@ -3961,7 +7515,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(inReal[index], volume: inVolume[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan, volume: inVolume[index]) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(inReal[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(inReal[index], volume: invalid) })]
             )
         }
     ),
@@ -3970,6 +7524,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.percentbLookback(period: try fields.integer("optInTimePeriod", default: 20), nbDevUp: try fields.real("optInNbDevUp", default: 2.0), nbDevDn: try fields.real("optInNbDevDn", default: 2.0), maType: try fields.movingAverageType("optInMAType", default: 0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            let optInNbDevUp = try fields.real("optInNbDevUp", default: 2.0)
+            let optInNbDevDn = try fields.real("optInNbDevDn", default: 2.0)
+            let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openPERCENTBAndFill(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPERCENTB(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPERCENTB(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
@@ -3977,6 +7552,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInNbDevDn = try fields.real("optInNbDevDn", default: 2.0)
             let optInMAType = try fields.movingAverageType("optInMAType", default: 0)
             try leg.checkShortHistory { _ = try context.openPERCENTB(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType) }
+            try leg.checkShortHistory { _ = try context.openPERCENTBAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType) }
             let stream = try context.openPERCENTB(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
             let filled = try context.openPERCENTBAndFill(history: inReal, period: optInTimePeriod, nbDevUp: optInNbDevUp, nbDevDn: optInNbDevDn, maType: optInMAType)
             return try leg.verify(
@@ -3985,7 +7561,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -3994,11 +7570,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.percentileLookback(period: try fields.integer("optInTimePeriod", default: 100), percentile: try fields.real("optInPercentile", default: 50.0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 100)
+            let optInPercentile = try fields.real("optInPercentile", default: 50.0)
+            switch operation {
+            case .fill:
+                let result = try context.openPERCENTILEAndFill(history: inReal, period: optInTimePeriod, percentile: optInPercentile).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPERCENTILE(history: inReal, period: optInTimePeriod, percentile: optInPercentile)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPERCENTILE(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, percentile: optInPercentile)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 100)
             let optInPercentile = try fields.real("optInPercentile", default: 50.0)
             try leg.checkShortHistory { _ = try context.openPERCENTILE(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, percentile: optInPercentile) }
+            try leg.checkShortHistory { _ = try context.openPERCENTILEAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, percentile: optInPercentile) }
             let stream = try context.openPERCENTILE(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, percentile: optInPercentile)
             let filled = try context.openPERCENTILEAndFill(history: inReal, period: optInTimePeriod, percentile: optInPercentile)
             return try leg.verify(
@@ -4007,7 +7603,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4016,10 +7612,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.percentrankLookback(period: try fields.integer("optInTimePeriod", default: 100))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 100)
+            switch operation {
+            case .fill:
+                let result = try context.openPERCENTRANKAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPERCENTRANK(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPERCENTRANK(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 100)
             try leg.checkShortHistory { _ = try context.openPERCENTRANK(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openPERCENTRANKAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openPERCENTRANK(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openPERCENTRANKAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4028,7 +7643,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4038,12 +7653,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.plus_diLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openPLUS_DIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPLUS_DI(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPLUS_DI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openPLUS_DI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openPLUS_DIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openPLUS_DI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openPLUS_DIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -4052,7 +7688,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4062,11 +7698,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.plus_dmLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openPLUS_DMAndFill(high: inHigh, low: inLow, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPLUS_DM(high: inHigh, low: inLow, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPLUS_DM(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openPLUS_DM(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openPLUS_DMAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openPLUS_DM(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openPLUS_DMAndFill(high: inHigh, low: inLow, period: optInTimePeriod)
             return try leg.verify(
@@ -4075,7 +7731,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -4084,12 +7740,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.ppoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), maType: try fields.movingAverageType("optInMAType", default: 1))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
+            let optInMAType = try fields.movingAverageType("optInMAType", default: 1)
+            switch operation {
+            case .fill:
+                let result = try context.openPPOAndFill(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPPO(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPPO(history: Array(inReal.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
             let optInMAType = try fields.movingAverageType("optInMAType", default: 1)
             try leg.checkShortHistory { _ = try context.openPPO(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType) }
+            try leg.checkShortHistory { _ = try context.openPPOAndFill(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType) }
             let stream = try context.openPPO(history: Array(inReal.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
             let filled = try context.openPPOAndFill(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
             return try leg.verify(
@@ -4098,7 +7775,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4107,6 +7784,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.psoLookback(fastKPeriod: try fields.integer("optInFastK_Period", default: 8), emaPeriod: try fields.integer("optInEMAPeriod", default: 5))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInFastK_Period = try fields.integer("optInFastK_Period", default: 8)
+            let optInEMAPeriod = try fields.integer("optInEMAPeriod", default: 5)
+            switch operation {
+            case .fill:
+                let result = try context.openPSOAndFill(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPSO(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPSO(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -4114,6 +7812,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInFastK_Period = try fields.integer("optInFastK_Period", default: 8)
             let optInEMAPeriod = try fields.integer("optInEMAPeriod", default: 5)
             try leg.checkShortHistory { _ = try context.openPSO(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod) }
+            try leg.checkShortHistory { _ = try context.openPSOAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod) }
             let stream = try context.openPSO(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod)
             let filled = try context.openPSOAndFill(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, emaPeriod: optInEMAPeriod)
             return try leg.verify(
@@ -4122,7 +7821,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4131,10 +7830,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.pviLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inClose = try inputs[0].realValues()
+            let inVolume = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openPVIAndFill(close: inClose, volume: inVolume).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPVI(close: inClose, volume: inVolume)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPVI(close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(close: inClose[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inClose = try leg.inputs[0].realValues()
             let inVolume = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openPVI(close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openPVIAndFill(close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
             let stream = try context.openPVI(close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)))
             let filled = try context.openPVIAndFill(close: inClose, volume: inVolume)
             return try leg.verify(
@@ -4143,7 +7861,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inClose", { stream, index in _ = try stream.update(close: .nan, volume: inVolume[index]) })
+                rejections: [("inClose", { stream, index, invalid in _ = try stream.peek(close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -4152,12 +7870,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.pvoLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 12), slowPeriod: try fields.integer("optInSlowPeriod", default: 26), maType: try fields.movingAverageType("optInMAType", default: 1))
         },
+        open: { context, fields, inputs, operation in
+            let inVolume = try inputs[0].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
+            let optInMAType = try fields.movingAverageType("optInMAType", default: 1)
+            switch operation {
+            case .fill:
+                let result = try context.openPVOAndFill(volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPVO(volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPVO(volume: Array(inVolume.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inVolume = try leg.inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 12)
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 26)
             let optInMAType = try fields.movingAverageType("optInMAType", default: 1)
             try leg.checkShortHistory { _ = try context.openPVO(volume: Array(inVolume.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType) }
+            try leg.checkShortHistory { _ = try context.openPVOAndFill(volume: Array(inVolume.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType) }
             let stream = try context.openPVO(volume: Array(inVolume.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
             let filled = try context.openPVOAndFill(volume: inVolume, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, maType: optInMAType)
             return try leg.verify(
@@ -4166,7 +7905,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(volume: inVolume[index]) },
                 update: { stream, index in try stream.update(volume: inVolume[index]) },
-                rejection: ("inVolume", { stream, index in _ = try stream.update(volume: .nan) })
+                rejections: [("inVolume", { stream, index, invalid in _ = try stream.peek(volume: invalid) }, { stream, index, invalid in _ = try stream.update(volume: invalid) })]
             )
         }
     ),
@@ -4175,10 +7914,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.pvtLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inClose = try inputs[0].realValues()
+            let inVolume = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openPVTAndFill(close: inClose, volume: inVolume).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openPVT(close: inClose, volume: inVolume)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openPVT(close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(close: inClose[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inClose = try leg.inputs[0].realValues()
             let inVolume = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openPVT(close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openPVTAndFill(close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
             let stream = try context.openPVT(close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)))
             let filled = try context.openPVTAndFill(close: inClose, volume: inVolume)
             return try leg.verify(
@@ -4187,7 +7945,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inClose", { stream, index in _ = try stream.update(close: .nan, volume: inVolume[index]) })
+                rejections: [("inClose", { stream, index, invalid in _ = try stream.peek(close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -4196,11 +7954,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.qstickLookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inClose = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openQSTICKAndFill(open: inOpen, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openQSTICK(open: inOpen, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openQSTICK(open: Array(inOpen.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inClose = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openQSTICK(open: Array(inOpen.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openQSTICKAndFill(open: Array(inOpen.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openQSTICK(open: Array(inOpen.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openQSTICKAndFill(open: inOpen, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -4209,7 +7987,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], close: invalid) })]
             )
         }
     ),
@@ -4219,10 +7997,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rmaLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openRMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openRMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openRMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openRMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openRMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openRMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openRMAAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4231,7 +8028,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4240,10 +8037,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rocLookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openROCAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openROC(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openROC(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openROC(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openROCAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openROC(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openROCAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4252,7 +8068,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4261,10 +8077,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rocpLookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openROCPAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openROCP(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openROCP(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openROCP(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openROCPAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openROCP(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openROCPAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4273,7 +8108,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4282,10 +8117,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rocrLookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openROCRAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openROCR(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openROCR(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openROCR(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openROCRAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openROCR(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openROCRAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4294,7 +8148,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4303,10 +8157,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rocr100Lookback(period: try fields.integer("optInTimePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openROCR100AndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openROCR100(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openROCR100(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openROCR100(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openROCR100AndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openROCR100(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openROCR100AndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4315,7 +8188,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4323,6 +8196,28 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .transcendental,
         lookback: { context, fields in
             try context.rogerssatchellLookback(period: try fields.integer("optInTimePeriod", default: 10), annualization: try fields.real("optInAnnualization", default: 252.0))
+        },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            let optInAnnualization = try fields.real("optInAnnualization", default: 252.0)
+            switch operation {
+            case .fill:
+                let result = try context.openROGERSSATCHELLAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, annualization: optInAnnualization).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openROGERSSATCHELL(open: inOpen, high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, annualization: optInAnnualization)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openROGERSSATCHELL(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod, annualization: optInAnnualization)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
@@ -4332,6 +8227,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             let optInAnnualization = try fields.real("optInAnnualization", default: 252.0)
             try leg.checkShortHistory { _ = try context.openROGERSSATCHELL(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, annualization: optInAnnualization) }
+            try leg.checkShortHistory { _ = try context.openROGERSSATCHELLAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, annualization: optInAnnualization) }
             let stream = try context.openROGERSSATCHELL(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod, annualization: optInAnnualization)
             let filled = try context.openROGERSSATCHELLAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, annualization: optInAnnualization)
             return try leg.verify(
@@ -4340,7 +8236,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4350,10 +8246,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rsiLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openRSIAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openRSI(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openRSI(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openRSI(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openRSIAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openRSI(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openRSIAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4362,7 +8277,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4372,11 +8287,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rviLookback(period: try fields.integer("optInTimePeriod", default: 14), stdDevPeriod: try fields.integer("optInStdDevPeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let optInStdDevPeriod = try fields.integer("optInStdDevPeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openRVIAndFill(history: inReal, period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openRVI(history: inReal, period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openRVI(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             let optInStdDevPeriod = try fields.integer("optInStdDevPeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openRVI(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod) }
+            try leg.checkShortHistory { _ = try context.openRVIAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod) }
             let stream = try context.openRVI(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod)
             let filled = try context.openRVIAndFill(history: inReal, period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod)
             return try leg.verify(
@@ -4385,7 +8320,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4394,12 +8329,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rvirLookback(period: try fields.integer("optInTimePeriod", default: 14), stdDevPeriod: try fields.integer("optInStdDevPeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let optInStdDevPeriod = try fields.integer("optInStdDevPeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openRVIRAndFill(high: inHigh, low: inLow, period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openRVIR(high: inHigh, low: inLow, period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openRVIR(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             let optInStdDevPeriod = try fields.integer("optInStdDevPeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openRVIR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod) }
+            try leg.checkShortHistory { _ = try context.openRVIRAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod) }
             let stream = try context.openRVIR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod)
             let filled = try context.openRVIRAndFill(high: inHigh, low: inLow, period: optInTimePeriod, stdDevPeriod: optInStdDevPeriod)
             return try leg.verify(
@@ -4408,7 +8364,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -4417,10 +8373,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.rvolLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inVolume = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openRVOLAndFill(volume: inVolume, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openRVOL(volume: inVolume, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openRVOL(volume: Array(inVolume.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inVolume = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openRVOL(volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openRVOLAndFill(volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openRVOL(volume: Array(inVolume.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openRVOLAndFill(volume: inVolume, period: optInTimePeriod)
             return try leg.verify(
@@ -4429,7 +8404,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(volume: inVolume[index]) },
                 update: { stream, index in try stream.update(volume: inVolume[index]) },
-                rejection: ("inVolume", { stream, index in _ = try stream.update(volume: .nan) })
+                rejections: [("inVolume", { stream, index, invalid in _ = try stream.peek(volume: invalid) }, { stream, index, invalid in _ = try stream.update(volume: invalid) })]
             )
         }
     ),
@@ -4438,12 +8413,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.sarLookback(acceleration: try fields.real("optInAcceleration", default: 0.02), maximum: try fields.real("optInMaximum", default: 0.2))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInAcceleration = try fields.real("optInAcceleration", default: 0.02)
+            let optInMaximum = try fields.real("optInMaximum", default: 0.2)
+            switch operation {
+            case .fill:
+                let result = try context.openSARAndFill(high: inHigh, low: inLow, acceleration: optInAcceleration, maximum: optInMaximum).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSAR(high: inHigh, low: inLow, acceleration: optInAcceleration, maximum: optInMaximum)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSAR(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), acceleration: optInAcceleration, maximum: optInMaximum)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInAcceleration = try fields.real("optInAcceleration", default: 0.02)
             let optInMaximum = try fields.real("optInMaximum", default: 0.2)
             try leg.checkShortHistory { _ = try context.openSAR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), acceleration: optInAcceleration, maximum: optInMaximum) }
+            try leg.checkShortHistory { _ = try context.openSARAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), acceleration: optInAcceleration, maximum: optInMaximum) }
             let stream = try context.openSAR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), acceleration: optInAcceleration, maximum: optInMaximum)
             let filled = try context.openSARAndFill(high: inHigh, low: inLow, acceleration: optInAcceleration, maximum: optInMaximum)
             return try leg.verify(
@@ -4452,7 +8448,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -4460,6 +8456,32 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.sarextLookback(startValue: try fields.real("optInStartValue", default: 0.0), offsetOnReverse: try fields.real("optInOffsetOnReverse", default: 0.0), accelerationInitLong: try fields.real("optInAccelerationInitLong", default: 0.02), accelerationLong: try fields.real("optInAccelerationLong", default: 0.02), accelerationMaxLong: try fields.real("optInAccelerationMaxLong", default: 0.2), accelerationInitShort: try fields.real("optInAccelerationInitShort", default: 0.02), accelerationShort: try fields.real("optInAccelerationShort", default: 0.02), accelerationMaxShort: try fields.real("optInAccelerationMaxShort", default: 0.2))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInStartValue = try fields.real("optInStartValue", default: 0.0)
+            let optInOffsetOnReverse = try fields.real("optInOffsetOnReverse", default: 0.0)
+            let optInAccelerationInitLong = try fields.real("optInAccelerationInitLong", default: 0.02)
+            let optInAccelerationLong = try fields.real("optInAccelerationLong", default: 0.02)
+            let optInAccelerationMaxLong = try fields.real("optInAccelerationMaxLong", default: 0.2)
+            let optInAccelerationInitShort = try fields.real("optInAccelerationInitShort", default: 0.02)
+            let optInAccelerationShort = try fields.real("optInAccelerationShort", default: 0.02)
+            let optInAccelerationMaxShort = try fields.real("optInAccelerationMaxShort", default: 0.2)
+            switch operation {
+            case .fill:
+                let result = try context.openSAREXTAndFill(high: inHigh, low: inLow, startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSAREXT(high: inHigh, low: inLow, startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSAREXT(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -4473,6 +8495,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInAccelerationShort = try fields.real("optInAccelerationShort", default: 0.02)
             let optInAccelerationMaxShort = try fields.real("optInAccelerationMaxShort", default: 0.2)
             try leg.checkShortHistory { _ = try context.openSAREXT(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort) }
+            try leg.checkShortHistory { _ = try context.openSAREXTAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort) }
             let stream = try context.openSAREXT(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort)
             let filled = try context.openSAREXTAndFill(high: inHigh, low: inLow, startValue: optInStartValue, offsetOnReverse: optInOffsetOnReverse, accelerationInitLong: optInAccelerationInitLong, accelerationLong: optInAccelerationLong, accelerationMaxLong: optInAccelerationMaxLong, accelerationInitShort: optInAccelerationInitShort, accelerationShort: optInAccelerationShort, accelerationMaxShort: optInAccelerationMaxShort)
             return try leg.verify(
@@ -4481,7 +8504,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -4490,6 +8513,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.siLookback(limitMove: try fields.real("optInLimitMove", default: 3.0))
         },
+        open: { context, fields, inputs, operation in
+            let inOpen = try inputs[0].realValues()
+            let inHigh = try inputs[1].realValues()
+            let inLow = try inputs[2].realValues()
+            let inClose = try inputs[3].realValues()
+            let optInLimitMove = try fields.real("optInLimitMove", default: 3.0)
+            switch operation {
+            case .fill:
+                let result = try context.openSIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, limitMove: optInLimitMove).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSI(open: inOpen, high: inHigh, low: inLow, close: inClose, limitMove: optInLimitMove)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSI(open: Array(inOpen.prefix(first + 1)), high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), limitMove: optInLimitMove)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inOpen = try leg.inputs[0].realValues()
             let inHigh = try leg.inputs[1].realValues()
@@ -4497,6 +8541,7 @@ let streamRegistration: [String: StreamBinding] = [
             let inClose = try leg.inputs[3].realValues()
             let optInLimitMove = try fields.real("optInLimitMove", default: 3.0)
             try leg.checkShortHistory { _ = try context.openSI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), limitMove: optInLimitMove) }
+            try leg.checkShortHistory { _ = try context.openSIAndFill(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), limitMove: optInLimitMove) }
             let stream = try context.openSI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), limitMove: optInLimitMove)
             let filled = try context.openSIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, limitMove: optInLimitMove)
             return try leg.verify(
@@ -4505,7 +8550,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+                rejections: [("inOpen", { stream, index, invalid in _ = try stream.peek(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: invalid, high: inHigh[index], low: inLow[index], close: inClose[index]) }), ("inHigh", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4514,9 +8559,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.sinLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openSINAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSIN(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSIN(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openSIN(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openSINAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openSIN(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openSINAndFill(history: inReal)
             return try leg.verify(
@@ -4525,7 +8588,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4534,9 +8597,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.sinhLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openSINHAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSINH(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSINH(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openSINH(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openSINHAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openSINH(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openSINHAndFill(history: inReal)
             return try leg.verify(
@@ -4545,7 +8626,47 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
+            )
+        }
+    ),
+    "SMA": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.smaLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openSMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openSMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openSMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openSMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openSMAAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4553,6 +8674,29 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.smiLookback(period: try fields.integer("optInTimePeriod", default: 13), fastPeriod: try fields.integer("optInFastPeriod", default: 2), slowPeriod: try fields.integer("optInSlowPeriod", default: 25), signalPeriod: try fields.integer("optInSignalPeriod", default: 9))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 13)
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 2)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 25)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
+            switch operation {
+            case .fill:
+                let result = try context.openSMIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod).result
+                return (result.outputOffset, { values in [.real(values.smi), .real(values.signal)] }(result.values))
+            case .open:
+                _ = try context.openSMI(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSMI(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
+                let scalars: (SMIValue) -> [Scalar] = { value in [.real(value.smi), .real(value.signal)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -4563,6 +8707,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 25)
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 9)
             try leg.checkShortHistory { _ = try context.openSMI(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod) }
+            try leg.checkShortHistory { _ = try context.openSMIAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod) }
             let stream = try context.openSMI(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
             let filled = try context.openSMIAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, signalPeriod: optInSignalPeriod)
             return try leg.verify(
@@ -4571,7 +8716,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: SMIValue) in [.real(value.smi), .real(value.signal)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4580,9 +8725,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.sqrtLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openSQRTAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSQRT(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSQRT(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openSQRT(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openSQRTAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openSQRT(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openSQRTAndFill(history: inReal)
             return try leg.verify(
@@ -4591,7 +8754,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4599,6 +8762,31 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.sqzmomLookback(bbPeriod: try fields.integer("optInBBPeriod", default: 20), nbDev: try fields.real("optInNbDev", default: 2.0), kcPeriod: try fields.integer("optInKCPeriod", default: 20), factorWide: try fields.real("optInFactorWide", default: 2.0), factorNormal: try fields.real("optInFactorNormal", default: 1.5), factorNarrow: try fields.real("optInFactorNarrow", default: 1.0))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInBBPeriod = try fields.integer("optInBBPeriod", default: 20)
+            let optInNbDev = try fields.real("optInNbDev", default: 2.0)
+            let optInKCPeriod = try fields.integer("optInKCPeriod", default: 20)
+            let optInFactorWide = try fields.real("optInFactorWide", default: 2.0)
+            let optInFactorNormal = try fields.real("optInFactorNormal", default: 1.5)
+            let optInFactorNarrow = try fields.real("optInFactorNarrow", default: 1.0)
+            switch operation {
+            case .fill:
+                let result = try context.openSQZMOMAndFill(high: inHigh, low: inLow, close: inClose, bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow).result
+                return (result.outputOffset, { values in [.real(values.momentum), .integer(values.squeeze)] }(result.values))
+            case .open:
+                _ = try context.openSQZMOM(high: inHigh, low: inLow, close: inClose, bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSQZMOM(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
+                let scalars: (SQZMOMValue) -> [Scalar] = { value in [.real(value.momentum), .integer(value.squeeze)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -4611,6 +8799,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInFactorNormal = try fields.real("optInFactorNormal", default: 1.5)
             let optInFactorNarrow = try fields.real("optInFactorNarrow", default: 1.0)
             try leg.checkShortHistory { _ = try context.openSQZMOM(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow) }
+            try leg.checkShortHistory { _ = try context.openSQZMOMAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow) }
             let stream = try context.openSQZMOM(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
             let filled = try context.openSQZMOMAndFill(high: inHigh, low: inLow, close: inClose, bbPeriod: optInBBPeriod, nbDev: optInNbDev, kcPeriod: optInKCPeriod, factorWide: optInFactorWide, factorNormal: optInFactorNormal, factorNarrow: optInFactorNarrow)
             return try leg.verify(
@@ -4619,7 +8808,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: SQZMOMValue) in [.real(value.momentum), .integer(value.squeeze)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4629,12 +8818,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.stcLookback(fastPeriod: try fields.integer("optInFastPeriod", default: 23), slowPeriod: try fields.integer("optInSlowPeriod", default: 50), cyclePeriod: try fields.integer("optInCyclePeriod", default: 10))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInFastPeriod = try fields.integer("optInFastPeriod", default: 23)
+            let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 50)
+            let optInCyclePeriod = try fields.integer("optInCyclePeriod", default: 10)
+            switch operation {
+            case .fill:
+                let result = try context.openSTCAndFill(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSTC(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSTC(history: Array(inReal.prefix(first + 1)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInFastPeriod = try fields.integer("optInFastPeriod", default: 23)
             let optInSlowPeriod = try fields.integer("optInSlowPeriod", default: 50)
             let optInCyclePeriod = try fields.integer("optInCyclePeriod", default: 10)
             try leg.checkShortHistory { _ = try context.openSTC(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod) }
+            try leg.checkShortHistory { _ = try context.openSTCAndFill(history: Array(inReal.prefix(leg.offset)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod) }
             let stream = try context.openSTC(history: Array(inReal.prefix(leg.warmup)), fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod)
             let filled = try context.openSTCAndFill(history: inReal, fastPeriod: optInFastPeriod, slowPeriod: optInSlowPeriod, cyclePeriod: optInCyclePeriod)
             return try leg.verify(
@@ -4643,7 +8853,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4652,11 +8862,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.stddevLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
+            let optInNbDev = try fields.real("optInNbDev", default: 1.0)
+            switch operation {
+            case .fill:
+                let result = try context.openSTDDEVAndFill(history: inReal, period: optInTimePeriod, nbDev: optInNbDev).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSTDDEV(history: inReal, period: optInTimePeriod, nbDev: optInNbDev)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSTDDEV(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, nbDev: optInNbDev)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
             let optInNbDev = try fields.real("optInNbDev", default: 1.0)
             try leg.checkShortHistory { _ = try context.openSTDDEV(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDev: optInNbDev) }
+            try leg.checkShortHistory { _ = try context.openSTDDEVAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDev: optInNbDev) }
             let stream = try context.openSTDDEV(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, nbDev: optInNbDev)
             let filled = try context.openSTDDEVAndFill(history: inReal, period: optInTimePeriod, nbDev: optInNbDev)
             return try leg.verify(
@@ -4665,7 +8895,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4673,6 +8903,30 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.stochLookback(fastKPeriod: try fields.integer("optInFastK_Period", default: 5), slowKPeriod: try fields.integer("optInSlowK_Period", default: 3), slowKMAType: try fields.movingAverageType("optInSlowK_MAType", default: 0), slowDPeriod: try fields.integer("optInSlowD_Period", default: 3), slowDMAType: try fields.movingAverageType("optInSlowD_MAType", default: 0))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInFastK_Period = try fields.integer("optInFastK_Period", default: 5)
+            let optInSlowK_Period = try fields.integer("optInSlowK_Period", default: 3)
+            let optInSlowK_MAType = try fields.movingAverageType("optInSlowK_MAType", default: 0)
+            let optInSlowD_Period = try fields.integer("optInSlowD_Period", default: 3)
+            let optInSlowD_MAType = try fields.movingAverageType("optInSlowD_MAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openSTOCHAndFill(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType).result
+                return (result.outputOffset, { values in [.real(values.slowK), .real(values.slowD)] }(result.values))
+            case .open:
+                _ = try context.openSTOCH(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSTOCH(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
+                let scalars: (STOCHValue) -> [Scalar] = { value in [.real(value.slowK), .real(value.slowD)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -4684,6 +8938,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInSlowD_Period = try fields.integer("optInSlowD_Period", default: 3)
             let optInSlowD_MAType = try fields.movingAverageType("optInSlowD_MAType", default: 0)
             try leg.checkShortHistory { _ = try context.openSTOCH(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType) }
+            try leg.checkShortHistory { _ = try context.openSTOCHAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType) }
             let stream = try context.openSTOCH(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
             let filled = try context.openSTOCHAndFill(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, slowKPeriod: optInSlowK_Period, slowKMAType: optInSlowK_MAType, slowDPeriod: optInSlowD_Period, slowDMAType: optInSlowD_MAType)
             return try leg.verify(
@@ -4692,7 +8947,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: STOCHValue) in [.real(value.slowK), .real(value.slowD)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4700,6 +8955,28 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.stochfLookback(fastKPeriod: try fields.integer("optInFastK_Period", default: 5), fastDPeriod: try fields.integer("optInFastD_Period", default: 3), fastDMAType: try fields.movingAverageType("optInFastD_MAType", default: 0))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInFastK_Period = try fields.integer("optInFastK_Period", default: 5)
+            let optInFastD_Period = try fields.integer("optInFastD_Period", default: 3)
+            let optInFastD_MAType = try fields.movingAverageType("optInFastD_MAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openSTOCHFAndFill(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType).result
+                return (result.outputOffset, { values in [.real(values.fastK), .real(values.fastD)] }(result.values))
+            case .open:
+                _ = try context.openSTOCHF(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSTOCHF(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+                let scalars: (STOCHFValue) -> [Scalar] = { value in [.real(value.fastK), .real(value.fastD)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -4709,6 +8986,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInFastD_Period = try fields.integer("optInFastD_Period", default: 3)
             let optInFastD_MAType = try fields.movingAverageType("optInFastD_MAType", default: 0)
             try leg.checkShortHistory { _ = try context.openSTOCHF(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType) }
+            try leg.checkShortHistory { _ = try context.openSTOCHFAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType) }
             let stream = try context.openSTOCHF(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
             let filled = try context.openSTOCHFAndFill(high: inHigh, low: inLow, close: inClose, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
             return try leg.verify(
@@ -4717,7 +8995,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: STOCHFValue) in [.real(value.fastK), .real(value.fastD)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4726,6 +9004,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.stochrsiLookback(period: try fields.integer("optInTimePeriod", default: 14), fastKPeriod: try fields.integer("optInFastK_Period", default: 5), fastDPeriod: try fields.integer("optInFastD_Period", default: 3), fastDMAType: try fields.movingAverageType("optInFastD_MAType", default: 0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            let optInFastK_Period = try fields.integer("optInFastK_Period", default: 5)
+            let optInFastD_Period = try fields.integer("optInFastD_Period", default: 3)
+            let optInFastD_MAType = try fields.movingAverageType("optInFastD_MAType", default: 0)
+            switch operation {
+            case .fill:
+                let result = try context.openSTOCHRSIAndFill(history: inReal, period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType).result
+                return (result.outputOffset, { values in [.real(values.fastK), .real(values.fastD)] }(result.values))
+            case .open:
+                _ = try context.openSTOCHRSI(history: inReal, period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSTOCHRSI(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
+                let scalars: (STOCHRSIValue) -> [Scalar] = { value in [.real(value.fastK), .real(value.fastD)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
@@ -4733,6 +9032,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInFastD_Period = try fields.integer("optInFastD_Period", default: 3)
             let optInFastD_MAType = try fields.movingAverageType("optInFastD_MAType", default: 0)
             try leg.checkShortHistory { _ = try context.openSTOCHRSI(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType) }
+            try leg.checkShortHistory { _ = try context.openSTOCHRSIAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType) }
             let stream = try context.openSTOCHRSI(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
             let filled = try context.openSTOCHRSIAndFill(history: inReal, period: optInTimePeriod, fastKPeriod: optInFastK_Period, fastDPeriod: optInFastD_Period, fastDMAType: optInFastD_MAType)
             return try leg.verify(
@@ -4741,7 +9041,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: STOCHRSIValue) in [.real(value.fastK), .real(value.fastD)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4750,10 +9050,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.subLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal0 = try inputs[0].realValues()
+            let inReal1 = try inputs[1].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openSUBAndFill(inReal0, inReal1).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSUB(inReal0, inReal1)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSUB(Array(inReal0.prefix(first + 1)), Array(inReal1.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal0[index], inReal1[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal0 = try leg.inputs[0].realValues()
             let inReal1 = try leg.inputs[1].realValues()
             try leg.checkShortHistory { _ = try context.openSUB(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openSUBAndFill(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
             let stream = try context.openSUB(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)))
             let filled = try context.openSUBAndFill(inReal0, inReal1)
             return try leg.verify(
@@ -4762,7 +9081,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
                 update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
-                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+                rejections: [("inReal0", { stream, index, invalid in _ = try stream.peek(invalid, inReal1[index]) }, { stream, index, invalid in _ = try stream.update(invalid, inReal1[index]) }), ("inReal1", { stream, index, invalid in _ = try stream.peek(inReal0[index], invalid) }, { stream, index, invalid in _ = try stream.update(inReal0[index], invalid) })]
             )
         }
     ),
@@ -4771,10 +9090,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.sumLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openSUMAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSUM(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSUM(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openSUM(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openSUMAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openSUM(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openSUMAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4783,7 +9121,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4793,6 +9131,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.supertrendLookback(period: try fields.integer("optInTimePeriod", default: 10), multiplier: try fields.real("optInMultiplier", default: 3.0))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
+            let optInMultiplier = try fields.real("optInMultiplier", default: 3.0)
+            switch operation {
+            case .fill:
+                let result = try context.openSUPERTRENDAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, multiplier: optInMultiplier).result
+                return (result.outputOffset, { values in [.real(values.supertrend), .integer(values.trend)] }(result.values))
+            case .open:
+                _ = try context.openSUPERTREND(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, multiplier: optInMultiplier)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSUPERTREND(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod, multiplier: optInMultiplier)
+                let scalars: (SUPERTRENDValue) -> [Scalar] = { value in [.real(value.supertrend), .integer(value.trend)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
@@ -4800,6 +9159,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 10)
             let optInMultiplier = try fields.real("optInMultiplier", default: 3.0)
             try leg.checkShortHistory { _ = try context.openSUPERTREND(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, multiplier: optInMultiplier) }
+            try leg.checkShortHistory { _ = try context.openSUPERTRENDAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod, multiplier: optInMultiplier) }
             let stream = try context.openSUPERTREND(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod, multiplier: optInMultiplier)
             let filled = try context.openSUPERTRENDAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod, multiplier: optInMultiplier)
             return try leg.verify(
@@ -4808,7 +9168,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: SUPERTRENDValue) in [.real(value.supertrend), .integer(value.trend)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -4818,10 +9178,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.swak_2phpLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openSWAK_2PHPAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSWAK_2PHP(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSWAK_2PHP(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openSWAK_2PHP(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openSWAK_2PHPAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openSWAK_2PHP(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openSWAK_2PHPAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4830,7 +9209,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4840,11 +9219,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.swak_bpLookback(period: try fields.integer("optInTimePeriod", default: 20), delta: try fields.real("optInDelta", default: 0.1))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            let optInDelta = try fields.real("optInDelta", default: 0.1)
+            switch operation {
+            case .fill:
+                let result = try context.openSWAK_BPAndFill(history: inReal, period: optInTimePeriod, delta: optInDelta).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSWAK_BP(history: inReal, period: optInTimePeriod, delta: optInDelta)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSWAK_BP(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, delta: optInDelta)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             let optInDelta = try fields.real("optInDelta", default: 0.1)
             try leg.checkShortHistory { _ = try context.openSWAK_BP(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, delta: optInDelta) }
+            try leg.checkShortHistory { _ = try context.openSWAK_BPAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, delta: optInDelta) }
             let stream = try context.openSWAK_BP(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, delta: optInDelta)
             let filled = try context.openSWAK_BPAndFill(history: inReal, period: optInTimePeriod, delta: optInDelta)
             return try leg.verify(
@@ -4853,7 +9252,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4863,10 +9262,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.swak_butterLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openSWAK_BUTTERAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSWAK_BUTTER(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSWAK_BUTTER(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openSWAK_BUTTER(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openSWAK_BUTTERAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openSWAK_BUTTER(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openSWAK_BUTTERAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4875,7 +9293,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4885,10 +9303,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.swak_gaussLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openSWAK_GAUSSAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSWAK_GAUSS(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSWAK_GAUSS(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openSWAK_GAUSS(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openSWAK_GAUSSAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openSWAK_GAUSS(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openSWAK_GAUSSAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4897,7 +9334,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4907,10 +9344,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.swak_hpLookback(period: try fields.integer("optInTimePeriod", default: 20))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
+            switch operation {
+            case .fill:
+                let result = try context.openSWAK_HPAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openSWAK_HP(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openSWAK_HP(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 20)
             try leg.checkShortHistory { _ = try context.openSWAK_HP(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openSWAK_HPAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openSWAK_HP(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openSWAK_HPAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -4919,7 +9375,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4929,11 +9385,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.t3Lookback(period: try fields.integer("optInTimePeriod", default: 5), vFactor: try fields.real("optInVFactor", default: 0.7))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
+            let optInVFactor = try fields.real("optInVFactor", default: 0.7)
+            switch operation {
+            case .fill:
+                let result = try context.openT3AndFill(history: inReal, period: optInTimePeriod, vFactor: optInVFactor).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openT3(history: inReal, period: optInTimePeriod, vFactor: optInVFactor)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openT3(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, vFactor: optInVFactor)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
             let optInVFactor = try fields.real("optInVFactor", default: 0.7)
             try leg.checkShortHistory { _ = try context.openT3(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, vFactor: optInVFactor) }
+            try leg.checkShortHistory { _ = try context.openT3AndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, vFactor: optInVFactor) }
             let stream = try context.openT3(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, vFactor: optInVFactor)
             let filled = try context.openT3AndFill(history: inReal, period: optInTimePeriod, vFactor: optInVFactor)
             return try leg.verify(
@@ -4942,7 +9418,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4951,9 +9427,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.tanLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openTANAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTAN(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTAN(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openTAN(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openTANAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openTAN(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openTANAndFill(history: inReal)
             return try leg.verify(
@@ -4962,7 +9456,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4971,9 +9465,27 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.tanhLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openTANHAndFill(history: inReal).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTANH(history: inReal)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTANH(history: Array(inReal.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             try leg.checkShortHistory { _ = try context.openTANH(history: Array(inReal.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openTANHAndFill(history: Array(inReal.prefix(leg.offset))) }
             let stream = try context.openTANH(history: Array(inReal.prefix(leg.warmup)))
             let filled = try context.openTANHAndFill(history: inReal)
             return try leg.verify(
@@ -4982,7 +9494,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -4992,10 +9504,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.temaLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openTEMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTEMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTEMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openTEMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openTEMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openTEMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openTEMAAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -5004,7 +9535,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5013,11 +9544,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.trangeLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openTRANGEAndFill(high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTRANGE(high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTRANGE(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             try leg.checkShortHistory { _ = try context.openTRANGE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openTRANGEAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openTRANGE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openTRANGEAndFill(high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -5026,7 +9577,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -5035,10 +9586,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.trimaLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openTRIMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTRIMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTRIMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openTRIMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openTRIMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openTRIMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openTRIMAAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -5047,7 +9617,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5056,10 +9626,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.trixLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openTRIXAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTRIX(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTRIX(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openTRIX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openTRIXAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openTRIX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openTRIXAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -5068,7 +9657,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5077,10 +9666,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.tsfLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openTSFAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTSF(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTSF(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openTSF(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openTSFAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openTSF(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openTSFAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -5089,7 +9697,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5098,11 +9706,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.tsiLookback(firstPeriod: try fields.integer("optInFirstPeriod", default: 25), secondPeriod: try fields.integer("optInSecondPeriod", default: 13))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInFirstPeriod = try fields.integer("optInFirstPeriod", default: 25)
+            let optInSecondPeriod = try fields.integer("optInSecondPeriod", default: 13)
+            switch operation {
+            case .fill:
+                let result = try context.openTSIAndFill(history: inReal, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTSI(history: inReal, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTSI(history: Array(inReal.prefix(first + 1)), firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInFirstPeriod = try fields.integer("optInFirstPeriod", default: 25)
             let optInSecondPeriod = try fields.integer("optInSecondPeriod", default: 13)
             try leg.checkShortHistory { _ = try context.openTSI(history: Array(inReal.prefix(leg.offset)), firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod) }
+            try leg.checkShortHistory { _ = try context.openTSIAndFill(history: Array(inReal.prefix(leg.offset)), firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod) }
             let stream = try context.openTSI(history: Array(inReal.prefix(leg.warmup)), firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod)
             let filled = try context.openTSIAndFill(history: inReal, firstPeriod: optInFirstPeriod, secondPeriod: optInSecondPeriod)
             return try leg.verify(
@@ -5111,7 +9739,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5120,11 +9748,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.typpriceLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openTYPPRICEAndFill(high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openTYPPRICE(high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openTYPPRICE(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             try leg.checkShortHistory { _ = try context.openTYPPRICE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openTYPPRICEAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openTYPPRICE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openTYPPRICEAndFill(high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -5133,7 +9781,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -5141,6 +9789,28 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.ultoscLookback(timePeriod1: try fields.integer("optInTimePeriod1", default: 7), timePeriod2: try fields.integer("optInTimePeriod2", default: 14), timePeriod3: try fields.integer("optInTimePeriod3", default: 28))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod1 = try fields.integer("optInTimePeriod1", default: 7)
+            let optInTimePeriod2 = try fields.integer("optInTimePeriod2", default: 14)
+            let optInTimePeriod3 = try fields.integer("optInTimePeriod3", default: 28)
+            switch operation {
+            case .fill:
+                let result = try context.openULTOSCAndFill(high: inHigh, low: inLow, close: inClose, timePeriod1: optInTimePeriod1, timePeriod2: optInTimePeriod2, timePeriod3: optInTimePeriod3).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openULTOSC(high: inHigh, low: inLow, close: inClose, timePeriod1: optInTimePeriod1, timePeriod2: optInTimePeriod2, timePeriod3: optInTimePeriod3)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openULTOSC(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), timePeriod1: optInTimePeriod1, timePeriod2: optInTimePeriod2, timePeriod3: optInTimePeriod3)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -5150,6 +9820,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInTimePeriod2 = try fields.integer("optInTimePeriod2", default: 14)
             let optInTimePeriod3 = try fields.integer("optInTimePeriod3", default: 28)
             try leg.checkShortHistory { _ = try context.openULTOSC(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), timePeriod1: optInTimePeriod1, timePeriod2: optInTimePeriod2, timePeriod3: optInTimePeriod3) }
+            try leg.checkShortHistory { _ = try context.openULTOSCAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), timePeriod1: optInTimePeriod1, timePeriod2: optInTimePeriod2, timePeriod3: optInTimePeriod3) }
             let stream = try context.openULTOSC(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), timePeriod1: optInTimePeriod1, timePeriod2: optInTimePeriod2, timePeriod3: optInTimePeriod3)
             let filled = try context.openULTOSCAndFill(high: inHigh, low: inLow, close: inClose, timePeriod1: optInTimePeriod1, timePeriod2: optInTimePeriod2, timePeriod3: optInTimePeriod3)
             return try leg.verify(
@@ -5158,7 +9829,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -5167,11 +9838,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.varLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
+            let optInNbDev = try fields.real("optInNbDev", default: 1.0)
+            switch operation {
+            case .fill:
+                let result = try context.openVARAndFill(history: inReal, period: optInTimePeriod, nbDev: optInNbDev).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openVAR(history: inReal, period: optInTimePeriod, nbDev: optInNbDev)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openVAR(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, nbDev: optInNbDev)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 5)
             let optInNbDev = try fields.real("optInNbDev", default: 1.0)
             try leg.checkShortHistory { _ = try context.openVAR(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDev: optInNbDev) }
+            try leg.checkShortHistory { _ = try context.openVARAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, nbDev: optInNbDev) }
             let stream = try context.openVAR(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, nbDev: optInNbDev)
             let filled = try context.openVARAndFill(history: inReal, period: optInTimePeriod, nbDev: optInNbDev)
             return try leg.verify(
@@ -5180,7 +9871,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5189,10 +9880,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.vhfLookback(period: try fields.integer("optInTimePeriod", default: 28))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 28)
+            switch operation {
+            case .fill:
+                let result = try context.openVHFAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openVHF(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openVHF(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 28)
             try leg.checkShortHistory { _ = try context.openVHF(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openVHFAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openVHF(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openVHFAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -5201,7 +9911,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5211,11 +9921,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.vidyaLookback(period: try fields.integer("optInTimePeriod", default: 12), cmoPeriod: try fields.integer("optInCMOPeriod", default: 9))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 12)
+            let optInCMOPeriod = try fields.integer("optInCMOPeriod", default: 9)
+            switch operation {
+            case .fill:
+                let result = try context.openVIDYAAndFill(history: inReal, period: optInTimePeriod, cmoPeriod: optInCMOPeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openVIDYA(history: inReal, period: optInTimePeriod, cmoPeriod: optInCMOPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openVIDYA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod, cmoPeriod: optInCMOPeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 12)
             let optInCMOPeriod = try fields.integer("optInCMOPeriod", default: 9)
             try leg.checkShortHistory { _ = try context.openVIDYA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, cmoPeriod: optInCMOPeriod) }
+            try leg.checkShortHistory { _ = try context.openVIDYAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod, cmoPeriod: optInCMOPeriod) }
             let stream = try context.openVIDYA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod, cmoPeriod: optInCMOPeriod)
             let filled = try context.openVIDYAAndFill(history: inReal, period: optInTimePeriod, cmoPeriod: optInCMOPeriod)
             return try leg.verify(
@@ -5224,7 +9954,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5233,12 +9963,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.vortexLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openVORTEXAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values.plusVI), .real(values.minusVI)] }(result.values))
+            case .open:
+                _ = try context.openVORTEX(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openVORTEX(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (VORTEXValue) -> [Scalar] = { value in [.real(value.plusVI), .real(value.minusVI)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openVORTEX(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openVORTEXAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openVORTEX(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openVORTEXAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -5247,7 +9998,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: VORTEXValue) in [.real(value.plusVI), .real(value.minusVI)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -5256,12 +10007,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.vwapLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let inVolume = try inputs[3].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openVWAPAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openVWAP(high: inHigh, low: inLow, close: inClose, volume: inVolume)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openVWAP(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let inVolume = try leg.inputs[3].realValues()
             try leg.checkShortHistory { _ = try context.openVWAP(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openVWAPAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset))) }
             let stream = try context.openVWAP(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)))
             let filled = try context.openVWAPAndFill(high: inHigh, low: inLow, close: inClose, volume: inVolume)
             return try leg.verify(
@@ -5270,7 +10042,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: inVolume[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index], volume: inVolume[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index], volume: inVolume[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index], volume: inVolume[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index], volume: invalid) })]
             )
         }
     ),
@@ -5279,11 +10051,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.vwmaLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let inVolume = try inputs[1].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openVWMAAndFill(inReal, volume: inVolume, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openVWMA(inReal, volume: inVolume, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openVWMA(Array(inReal.prefix(first + 1)), volume: Array(inVolume.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index], volume: inVolume[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let inVolume = try leg.inputs[1].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openVWMA(Array(inReal.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openVWMAAndFill(Array(inReal.prefix(leg.offset)), volume: Array(inVolume.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openVWMA(Array(inReal.prefix(leg.warmup)), volume: Array(inVolume.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openVWMAAndFill(inReal, volume: inVolume, period: optInTimePeriod)
             return try leg.verify(
@@ -5292,7 +10084,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index], volume: inVolume[index]) },
                 update: { stream, index in try stream.update(inReal[index], volume: inVolume[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan, volume: inVolume[index]) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid, volume: inVolume[index]) }, { stream, index, invalid in _ = try stream.update(invalid, volume: inVolume[index]) }), ("inVolume", { stream, index, invalid in _ = try stream.peek(inReal[index], volume: invalid) }, { stream, index, invalid in _ = try stream.update(inReal[index], volume: invalid) })]
             )
         }
     ),
@@ -5301,11 +10093,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.wadLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openWADAndFill(high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openWAD(high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openWAD(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             try leg.checkShortHistory { _ = try context.openWAD(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openWADAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openWAD(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openWADAndFill(high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -5314,7 +10126,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -5322,6 +10134,28 @@ let streamRegistration: [String: StreamBinding] = [
         comparison: .exact,
         lookback: { context, fields in
             try context.wavetrendLookback(channelPeriod: try fields.integer("optInChannelPeriod", default: 10), averagePeriod: try fields.integer("optInAveragePeriod", default: 21), signalPeriod: try fields.integer("optInSignalPeriod", default: 4))
+        },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInChannelPeriod = try fields.integer("optInChannelPeriod", default: 10)
+            let optInAveragePeriod = try fields.integer("optInAveragePeriod", default: 21)
+            let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 4)
+            switch operation {
+            case .fill:
+                let result = try context.openWAVETRENDAndFill(high: inHigh, low: inLow, close: inClose, channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod).result
+                return (result.outputOffset, { values in [.real(values.wt1), .real(values.wt2)] }(result.values))
+            case .open:
+                _ = try context.openWAVETREND(high: inHigh, low: inLow, close: inClose, channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openWAVETREND(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod)
+                let scalars: (WAVETRENDValue) -> [Scalar] = { value in [.real(value.wt1), .real(value.wt2)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
         },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
@@ -5331,6 +10165,7 @@ let streamRegistration: [String: StreamBinding] = [
             let optInAveragePeriod = try fields.integer("optInAveragePeriod", default: 21)
             let optInSignalPeriod = try fields.integer("optInSignalPeriod", default: 4)
             try leg.checkShortHistory { _ = try context.openWAVETREND(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod) }
+            try leg.checkShortHistory { _ = try context.openWAVETRENDAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod) }
             let stream = try context.openWAVETREND(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod)
             let filled = try context.openWAVETRENDAndFill(high: inHigh, low: inLow, close: inClose, channelPeriod: optInChannelPeriod, averagePeriod: optInAveragePeriod, signalPeriod: optInSignalPeriod)
             return try leg.verify(
@@ -5339,7 +10174,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: WAVETRENDValue) in [.real(value.wt1), .real(value.wt2)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -5348,11 +10183,31 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             context.wclpriceLookback()
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            switch operation {
+            case .fill:
+                let result = try context.openWCLPRICEAndFill(high: inHigh, low: inLow, close: inClose).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openWCLPRICE(high: inHigh, low: inLow, close: inClose)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openWCLPRICE(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)))
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             try leg.checkShortHistory { _ = try context.openWCLPRICE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            try leg.checkShortHistory { _ = try context.openWCLPRICEAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
             let stream = try context.openWCLPRICE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
             let filled = try context.openWCLPRICEAndFill(high: inHigh, low: inLow, close: inClose)
             return try leg.verify(
@@ -5361,7 +10216,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -5370,12 +10225,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.willrLookback(period: try fields.integer("optInTimePeriod", default: 14))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let inClose = try inputs[2].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            switch operation {
+            case .fill:
+                let result = try context.openWILLRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openWILLR(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openWILLR(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), close: Array(inClose.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let inClose = try leg.inputs[2].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
             try leg.checkShortHistory { _ = try context.openWILLR(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openWILLRAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openWILLR(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openWILLRAndFill(high: inHigh, low: inLow, close: inClose, period: optInTimePeriod)
             return try leg.verify(
@@ -5384,7 +10260,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index], close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index], close: inClose[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid, close: inClose[index]) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid, close: inClose[index]) }), ("inClose", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: inLow[index], close: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: inLow[index], close: invalid) })]
             )
         }
     ),
@@ -5393,10 +10269,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.wmaLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openWMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openWMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openWMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openWMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openWMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openWMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openWMAAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -5405,7 +10300,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),
@@ -5414,12 +10309,33 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.zigzagLookback(sensitivity: try fields.real("optInSensitivity", default: 5.0), minTrendLength: try fields.integer("optInMinTrendLength", default: 1))
         },
+        open: { context, fields, inputs, operation in
+            let inHigh = try inputs[0].realValues()
+            let inLow = try inputs[1].realValues()
+            let optInSensitivity = try fields.real("optInSensitivity", default: 5.0)
+            let optInMinTrendLength = try fields.integer("optInMinTrendLength", default: 1)
+            switch operation {
+            case .fill:
+                let result = try context.openZIGZAGAndFill(high: inHigh, low: inLow, sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength).result
+                return (result.outputOffset, { values in [.real(values.zigZag), .integer(values.trend), .integer(values.pivotIdx)] }(result.values))
+            case .open:
+                _ = try context.openZIGZAG(high: inHigh, low: inLow, sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openZIGZAG(high: Array(inHigh.prefix(first + 1)), low: Array(inLow.prefix(first + 1)), sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength)
+                let scalars: (ZIGZAGValue) -> [Scalar] = { value in [.real(value.zigZag), .integer(value.trend), .integer(value.pivotIdx)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(high: inHigh[index], low: inLow[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inHigh = try leg.inputs[0].realValues()
             let inLow = try leg.inputs[1].realValues()
             let optInSensitivity = try fields.real("optInSensitivity", default: 5.0)
             let optInMinTrendLength = try fields.integer("optInMinTrendLength", default: 1)
             try leg.checkShortHistory { _ = try context.openZIGZAG(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength) }
+            try leg.checkShortHistory { _ = try context.openZIGZAGAndFill(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength) }
             let stream = try context.openZIGZAG(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength)
             let filled = try context.openZIGZAGAndFill(high: inHigh, low: inLow, sensitivity: optInSensitivity, minTrendLength: optInMinTrendLength)
             return try leg.verify(
@@ -5428,7 +10344,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: ZIGZAGValue) in [.real(value.zigZag), .integer(value.trend), .integer(value.pivotIdx)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
                 update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
-                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+                rejections: [("inHigh", { stream, index, invalid in _ = try stream.peek(high: invalid, low: inLow[index]) }, { stream, index, invalid in _ = try stream.update(high: invalid, low: inLow[index]) }), ("inLow", { stream, index, invalid in _ = try stream.peek(high: inHigh[index], low: invalid) }, { stream, index, invalid in _ = try stream.update(high: inHigh[index], low: invalid) })]
             )
         }
     ),
@@ -5438,10 +10354,29 @@ let streamRegistration: [String: StreamBinding] = [
         lookback: { context, fields in
             try context.zlemaLookback(period: try fields.integer("optInTimePeriod", default: 30))
         },
+        open: { context, fields, inputs, operation in
+            let inReal = try inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            switch operation {
+            case .fill:
+                let result = try context.openZLEMAAndFill(history: inReal, period: optInTimePeriod).result
+                return (result.outputOffset, { values in [.real(values)] }(result.values))
+            case .open:
+                _ = try context.openZLEMA(history: inReal, period: optInTimePeriod)
+                return (nil, [])
+            case let .updates(first, count):
+                var stream = try context.openZLEMA(history: Array(inReal.prefix(first + 1)), period: optInTimePeriod)
+                let scalars: (Double) -> [Scalar] = { value in [.real(value)] }
+                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) { index in
+                    try scalars(stream.update(inReal[index]))
+                })
+            }
+        },
         replay: { context, fields, leg, comparison in
             let inReal = try leg.inputs[0].realValues()
             let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
             try leg.checkShortHistory { _ = try context.openZLEMA(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            try leg.checkShortHistory { _ = try context.openZLEMAAndFill(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
             let stream = try context.openZLEMA(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
             let filled = try context.openZLEMAAndFill(history: inReal, period: optInTimePeriod)
             return try leg.verify(
@@ -5450,7 +10385,7 @@ let streamRegistration: [String: StreamBinding] = [
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal[index]) },
                 update: { stream, index in try stream.update(inReal[index]) },
-                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+                rejections: [("inReal", { stream, index, invalid in _ = try stream.peek(invalid) }, { stream, index, invalid in _ = try stream.update(invalid) })]
             )
         }
     ),

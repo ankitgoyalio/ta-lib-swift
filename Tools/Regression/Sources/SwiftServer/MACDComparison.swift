@@ -18,57 +18,6 @@ private struct MACDPeriods {
         signal = try resolve(params.optInSignalPeriod, name: "optInSignalPeriod")
     }
 
-    var named: [String: ParameterValue] {
-        ["optInFastPeriod": .integer(fast), "optInSlowPeriod": .integer(slow), "optInSignalPeriod": .integer(signal)]
-    }
-}
-
-// The wire numbers the real outputs by position; the Swift catalog names them.
-private let macdOutputs = [
-    ("outMACD", "outReal"), ("outMACDSignal", "outReal1"), ("outMACDHist", "outReal2"),
-]
-
-func lookbackMACD(_ params: Parameters) throws -> [String: Any] {
-    let periods = try MACDPeriods(params)
-    do {
-        let context = try emaContext(stabilization: params.unstablePeriod ?? 0)
-        let lookback = try context.macdLookback(fastPeriod: periods.fast, slowPeriod: periods.slow, signalPeriod: periods.signal)
-        return ["retCode": 0, "lookback": lookback]
-    } catch let error as CalculationError {
-        return ["retCode": retCode(error), "lookback": -1]
-    }
-}
-
-func batchMACD(_ params: Parameters) throws -> [String: Any] {
-    let start = try require(params.startIdx)
-    let end = try require(params.endIdx)
-    let input = try require(params.inReal).values
-    let periods = try MACDPeriods(params)
-    do {
-        // The C wire can represent a reversed interval; ClosedRange cannot.
-        if end < start {
-            if start < 0 { throw CalculationError.invalidStartIndex(start) }
-            throw CalculationError.invalidEndIndex(end)
-        }
-        let context = try emaContext(stabilization: params.unstablePeriod ?? 0)
-        let clock = ContinuousClock()
-        let began = clock.now
-        let result = try context.calculate("MACD", inputs: ["inReal": .real(input)], parameters: periods.named, range: start...end)
-        let elapsed = (clock.now - began).components
-        var response: [String: Any] = [
-            "retCode": 0, "outBegIdx": result.outputOffset ?? 0,
-            "timing_ns": elapsed.seconds * 1_000_000_000 + elapsed.attoseconds / 1_000_000_000,
-        ]
-        for (name, field) in macdOutputs {
-            guard case let .real(values) = result.values[name] else { throw ServerError.malformed }
-            response["outNBElement"] = values.count
-            response[field] = HexSeries.encode(values)
-        }
-        return response
-    } catch let error as CalculationError {
-        return ["retCode": retCode(error), "outBegIdx": 0, "outNBElement": 0,
-                "outReal": "", "outReal1": "", "outReal2": ""]
-    }
 }
 
 func verifyMACD(_ params: Parameters) throws -> [String: Any] {

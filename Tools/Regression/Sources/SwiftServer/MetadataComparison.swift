@@ -1,5 +1,38 @@
 import TALib
 
+func reconcileCatalog(_ manifest: [String]) throws -> [String: Any] {
+    let expected = try runReference(["catalog"]).map(String.init).sorted()
+    guard expected.count == 237, Set(expected).count == expected.count else {
+        throw ServerError.catalogMismatch("expected 237 unique pinned C identifiers, got \(expected.count)")
+    }
+    let functions = CalculationContext.functions
+    let swift = functions.map(\.identifier)
+    for (source, names) in [("Swift", swift), ("manifest", manifest), ("stream adapters", Array(streamRegistration.keys))] {
+        guard names.sorted() == expected else {
+            let missing = Set(expected).subtracting(names).sorted()
+            let extra = Set(names).subtracting(expected).sorted()
+            throw ServerError.catalogMismatch("\(source): \(names.count) entries, missing \(missing), unexpected \(extra)")
+        }
+    }
+    let context = CalculationContext.default
+    for metadata in functions {
+        let comparison = try verifyCatalogMetadata(metadata.identifier)
+        guard comparison["retCode"] as? Int == 0 else { return comparison }
+
+        let inputs = Dictionary(uniqueKeysWithValues: metadata.inputs.map { input in
+            (input.name, input.kind == .real ? NumericSeries.real([]) : .integer([]))
+        })
+        let batch = try context.calculate(metadata.identifier, inputs: inputs)
+        let expectedOutputs = Dictionary(uniqueKeysWithValues: metadata.outputs.map { output in
+            (output.name, output.kind == .real ? NumericSeries.real([]) : .integer([]))
+        })
+        guard batch.outputOffset == nil, batch.values == expectedOutputs else {
+            throw ServerError.catalogMismatch("\(metadata.identifier) dynamic batch defaults or output names")
+        }
+    }
+    return ["retCode": 0, "functions": functions.count, "streams": functions.filter(\.supportsStreaming).count]
+}
+
 func verifyCatalogMetadata(_ identifier: String) throws -> [String: Any] {
     let metadata = try require(CalculationContext.default.metadata(for: identifier))
     guard CalculationContext.functions.filter({ $0.identifier == identifier }) == [metadata] else {

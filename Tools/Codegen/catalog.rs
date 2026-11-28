@@ -48,9 +48,7 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
         let row = &rows[name];
         names.push_str(&format!("{issue} {name}\n"));
         catalog.push_str(&format!("        .{},\n", crate::swift_api::identifier(&name.to_lowercase())));
-        if !prototype(name) {
-            harness.register(definition, row);
-        }
+        harness.register(definition, row, prototype(name));
         if slice.is_some_and(|slice| slice != issue) {
             continue;
         }

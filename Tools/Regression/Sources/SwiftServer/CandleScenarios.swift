@@ -26,15 +26,19 @@ extension Parameters {
         }
         guard let candleSettings else { return CalculationContext(stabilization: stabilization) }
         let settings = candleSettings.map(\.setting)
-        // TA_CandleSettingType wire order used by the pinned C scenario runner.
         guard settings.count == 11 else { throw ServerError.malformed }
-        return CalculationContext(stabilization: stabilization, candleSettings: CandleSettings(
-            bodyLong: settings[0], bodyVeryLong: settings[1], bodyShort: settings[2],
-            bodyDoji: settings[3], shadowLong: settings[4], shadowVeryLong: settings[5],
-            shadowShort: settings[6], shadowVeryShort: settings[7], near: settings[8],
-            far: settings[9], equal: settings[10]
-        ))
+        return CalculationContext(stabilization: stabilization, candleSettings: candleSettingsFromWire(settings))
     }
+}
+
+// TA_CandleSettingType wire order used by the pinned C tools.
+func candleSettingsFromWire(_ settings: [CandleSetting]) -> CandleSettings {
+    CandleSettings(
+        bodyLong: settings[0], bodyVeryLong: settings[1], bodyShort: settings[2],
+        bodyDoji: settings[3], shadowLong: settings[4], shadowVeryLong: settings[5],
+        shadowShort: settings[6], shadowVeryShort: settings[7], near: settings[8],
+        far: settings[9], equal: settings[10]
+    )
 }
 
 func verifyCandleScenario(_ request: Request) throws -> [String: Any] {

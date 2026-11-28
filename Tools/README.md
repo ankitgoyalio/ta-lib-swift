@@ -106,15 +106,16 @@ Tools/compare-upstream.sh
 Tools/compare-upstream.sh .build/upstream --slice 9
 ```
 
-The script builds a development-only copy of the pinned C driver with a Swift
-entry in its cross-language server table. It compares batch output offsets,
-counts, values and return codes against C. The verifier sends the upstream
-streaming corpus to Swift and compares Open, Update, Peek and OpenAndFill
-through public APIs against a C sidecar using the pinned corpus generator and
-reference stream. Both transports preserve floating-point bits. The public catalog
-metadata is checked separately against the pinned C abstract API for every selected
-function. The driver sends index and integer-option rejection probes using each
-function's own signature.
+The full run reconciles the manifest and public Swift catalog with all 237
+entries enumerated by the pinned C abstract API. It checks metadata, dynamic
+batch defaults and streaming registration, then runs the separate upstream
+`--xlang-hash` and `--codegen` modes at seed 42. The hash gate also compares
+Lookback, Batch, Open and OpenAndFill at parameter boundaries and under the two
+automatic stabilization levels. The codegen gate compares offsets, counts,
+values and return codes. It also replays upstream's hand-written fixture
+arrays through Swift Batch, Open, Update and OpenAndFill and compares the
+generated streaming corpus against the pinned C sidecar. The wire carries
+floating-point bits. A slice run checks its own metadata and codegen cases.
 
 Same-machine ordinary results, offsets, counts, and integer results are exact.
 The reference's scalar transcendental lane admits absolute error up to
@@ -124,8 +125,7 @@ stricter comparison of eight representable doubles for the vector result against
 Swift's scalar libm result. The vector lane requires matching signs for nonzero
 finite values, and the same sign of infinity or a NaN on both sides.
 
-By default the driver compares the full manifest union. For the original
-prototype functions, EMA and MACD check
+EMA and MACD replay cases check
 fixed and automatic stabilization, range-specific seeding, and insufficient
 warm-up history. The MACD replay compares all three outputs bit for bit.
 CDLDOJI checks integer outputs and offsets at default and custom settings,
@@ -135,10 +135,9 @@ Display Shift, Open, OpenAndFill, Update and Peek checks. The Hikkake
 confirmation tapes include a Batch range that starts at confirmation and a
 stream opened on the preceding detection. These fixtures use Python 3.
 
-The development adapter does not use C buffer capacity, single-precision entry
-points, or global configuration mutation. Swift's immutable settings and public
-validation are exercised through its calculation APIs. The patch is applied
-to the build copy.
+The adapter translates C's configuration protocol into immutable Swift
+calculation contexts. Swift's owned results and `Double` API have no
+caller-buffer or single-precision gate. The patch is applied to the build copy.
 
 Run the pinned reference's own C regression suite from its build directory.
 
@@ -148,3 +147,18 @@ cmake --build .build/upstream-c --target ta_regtest --parallel
 cd .build/upstream-c/bin
 ./ta_regtest --seed=42
 ```
+
+## Benchmark against pinned C
+
+On an idle Apple silicon Mac, run:
+
+```sh
+Tools/benchmark-upstream.sh .build/upstream
+```
+
+The benchmark builds both executables in release mode and compares typed public
+Swift and pinned C for SMA, MACD and CDLDOJI. Each row reports median, minimum
+and maximum nanoseconds per input observation or live update. It checks the
+offset, count and bit fingerprint across measured trials and implementations.
+The [release verification record](../docs/design/release-verification.md)
+describes the dataset, timing boundaries and threshold decision.

@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import TALib
 
@@ -70,14 +71,18 @@ struct WireFields: Decodable {
 
 struct Parameters: Decodable {
     var key: String?
+    var functions: [String]?
+    var id: Int?
+    var period: Int?
+    var settingType: Int?
+    var rangeType: Int?
+    var avgPeriod: Int?
+    var factorBits: String?
+    var bench_mode: Int?
+    var want_hash: Int?
     var funcName: String?
     var startIdx: Int?
     var endIdx: Int?
-    var inReal: HexSeries?
-    var inOpen: HexSeries?
-    var inHigh: HexSeries?
-    var inLow: HexSeries?
-    var inClose: HexSeries?
     var candleLegs: Int?
     var candleSettings: [CandleSettingField]?
     var candleScenario: [String]?
@@ -139,10 +144,19 @@ func runReference(_ arguments: [String]) throws -> [Substring] {
     let pipe = Pipe()
     process.executableURL = reference
     process.arguments = arguments
+    process.standardInput = FileHandle.nullDevice
     process.standardOutput = pipe
+    defer {
+        try? pipe.fileHandleForReading.close()
+        try? pipe.fileHandleForWriting.close()
+    }
+    // waitUntilExit pumps the macOS run loop and can add a poll interval
+    // to each short replay. Drain stdout before waiting for termination.
+    let finished = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in finished.signal() }
     try process.run()
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
+    finished.wait()
     guard process.terminationStatus == 0 else { throw ServerError.referenceFailed }
     return String(decoding: data, as: UTF8.self).split(separator: "\n")
 }

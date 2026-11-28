@@ -8,6 +8,7 @@ struct StreamBinding: Sendable {
     let comparison: ComparisonLane
     let lookback: @Sendable (CalculationContext, WireFields) throws -> Int
     var candleDisplayShift: (@Sendable (CalculationContext, WireFields) throws -> Int)? = nil
+    let open: @Sendable (CalculationContext, WireFields, [NumericSeries], StreamOperation) throws -> (Int?, [NumericSeries])
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
 
     func context(for params: Parameters) throws -> CalculationContext {
@@ -17,49 +18,107 @@ struct StreamBinding: Sendable {
     }
 }
 
-func catalogBatch(_ identifier: String, _ request: Request, _ binding: StreamBinding) throws -> [String: Any] {
-    let context = try binding.context(for: request.params)
+func catalogBatch(
+    _ identifier: String, _ request: Request, _ binding: StreamBinding, using context: CalculationContext, replayFixture: Bool
+) throws -> [String: Any] {
     let metadata = try require(context.metadata(for: identifier))
-    let start = try require(request.params.startIdx)
-    let end = try require(request.params.endIdx)
-    let inputs: [String: NumericSeries] = try Dictionary(uniqueKeysWithValues: metadata.inputs.map { series in
-        (series.name, try request.fields.series(series, alias: binding.inputAliases[series.name]))
-    })
-    let parameters = try request.fields.parameters(metadata)
+    let params = request.params
+    let inputs = try metadata.inputs.map { series in
+        try request.fields.series(series, alias: binding.inputAliases[series.name])
+    }
+    let wantsHash = params.want_hash == 1
     do {
+        if let mode = params.bench_mode {
+            guard mode == 1 || mode == 2 else { throw ServerError.unsupported }
+            let (offset, outputs) = try binding.open(context, request.fields, inputs, mode == 2 ? .fill : .open)
+            return try wireResult(offset: offset, outputs: outputs, wantsHash: false)
+        }
+        let start = try require(params.startIdx)
+        let end = try require(params.endIdx)
         if !(0...100_000_000).contains(start) { throw CalculationError.invalidStartIndex(start) }
         if end < start { throw CalculationError.invalidEndIndex(end) }
+        let parameters = try request.fields.parameters(metadata)
+        let named = Dictionary(uniqueKeysWithValues: zip(metadata.inputs.map(\.name), inputs))
         let clock = ContinuousClock()
         let began = clock.now
-        let result = try context.calculate(identifier, inputs: inputs, parameters: parameters, range: start...end)
+        let result = try context.calculate(identifier, inputs: named, parameters: parameters, range: start...end)
         let elapsed = (clock.now - began).components
         let nanoseconds = elapsed.seconds * 1_000_000_000 + elapsed.attoseconds / 1_000_000_000
-        var response: [String: Any] = [
-            "retCode": 0, "outBegIdx": result.outputOffset ?? 0, "outNBElement": 0, "timing_ns": nanoseconds,
-        ]
-        var ranks: [String: Int] = [:]
-        for output in metadata.outputs {
-            let base = output.kind == .integer ? "outInteger" : "outReal"
-            let rank = ranks[base, default: 0]
-            ranks[base] = rank + 1
-            let field = rank == 0 ? base : "\(base)\(rank)"
-            switch try require(result.values[output.name]) {
-            case let .real(values):
-                response[field] = HexSeries.encode(values)
-                response["outNBElement"] = values.count
-            case let .integer(values):
-                response[field] = values
-                response["outNBElement"] = values.count
-            }
+        let outputs = try metadata.outputs.map { try require(result.values[$0.name]) }
+        var response = try wireResult(offset: result.outputOffset, outputs: outputs, wantsHash: wantsHash)
+        response["timing_ns"] = nanoseconds
+        if replayFixture {
+            let verdict = try rideAlong(
+                context: context, binding: binding, fields: request.fields, metadata: metadata,
+                inputs: inputs, options: parameters, end: end
+            )
+            response.merge(verdict) { _, ride in ride }
         }
         return response
     } catch let error as CalculationError {
-        return ["retCode": retCode(error), "outBegIdx": 0, "outNBElement": 0]
+        var response = try wireResult(offset: nil, outputs: [], wantsHash: wantsHash)
+        response["retCode"] = retCode(error)
+        return response
     }
 }
 
+private func wireResult(offset: Int?, outputs: [NumericSeries], wantsHash: Bool) throws -> [String: Any] {
+    let counts = outputs.map { series in
+        switch series {
+        case let .integer(values): values.count
+        case let .real(values): values.count
+        }
+    }
+    let count = counts.first ?? 0
+    guard counts.allSatisfy({ $0 == count }) else { throw ServerError.malformed }
+    var response: [String: Any] = ["retCode": 0, "outBegIdx": offset ?? 0, "outNBElement": count]
+    if wantsHash {
+        response["out_hash"] = try outputHash(outputs)
+        return response
+    }
+    var ranks: [String: Int] = [:]
+    for output in outputs {
+        let base: String
+        let payload: Any
+        switch output {
+        case let .real(values): (base, payload) = ("outReal", HexSeries.encode(values))
+        case let .integer(values): (base, payload) = ("outInteger", values)
+        }
+        let rank = ranks[base, default: 0]
+        ranks[base] = rank + 1
+        response[rank == 0 ? base : "\(base)\(rank)"] = payload
+    }
+    return response
+}
+
+// Hash the output series in metadata order using the pinned FNV-1a and finalizer.
+private func outputHash(_ outputs: [NumericSeries]) throws -> String {
+    var hash: UInt64 = 1_469_598_103_934_665_603
+    func append<T: FixedWidthInteger>(_ word: T) {
+        withUnsafeBytes(of: word.littleEndian) { bytes in
+            for byte in bytes { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        }
+    }
+    for output in outputs {
+        switch output {
+        case let .real(values):
+            for value in values { append(value.bitPattern) }
+        case let .integer(values):
+            for value in values { append(try require(Int32(exactly: value))) }
+        }
+    }
+    hash ^= hash >> 33
+    hash &*= 0xFF51AFD7ED558CCD
+    hash ^= hash >> 33
+    hash &*= 0xC4CEB9FE1A85EC53
+    hash ^= hash >> 33
+    return String(hash, radix: 16)
+}
+
 func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: StreamBinding) throws -> [String: Any] {
-    let context = try binding.context(for: request.params)
+    // Match the C stream fixture across transitive child calculations.
+    let stabilization = try wireStabilization(request.params.unstablePeriod ?? 0)
+    let context = CalculationContext(stabilization: WireSettings.allUnstableSettings(stabilization))
     let metadata = try require(context.metadata(for: identifier))
     let count = try require(request.params.gen_n)
     let arguments = try request.params.corpusArguments()
@@ -247,7 +306,8 @@ struct ReplayLeg {
         comparison: ComparisonLane, outputRange: (Stream) -> ClosedRange<Int>, value: (Value) -> [Scalar],
         lastValue: (Stream) -> Value, peek: (Stream, Int) throws -> Value,
         update: (inout Stream, Int) throws -> Value,
-        rejection: (series: String, update: (inout Stream, Int) throws -> Void)? = nil
+        rejections: [(series: String, peek: (Stream, Int, Double) throws -> Void,
+                      update: (inout Stream, Int, Double) throws -> Void)]
     ) throws -> StreamChecks {
         var stream = initialStream
         var copy = initialStream
@@ -263,15 +323,20 @@ struct ReplayLeg {
         checks.values = comparison.matches(value(lastValue(stream)), initial)
             && comparison.matches(value(lastValue(filled)), final)
         let exact = ComparisonLane.exact
-        if let rejection {
-            do {
-                try rejection.update(&stream, warmup)
-                throw ServerError.catalogMismatch("stream accepted a non-finite observation")
-            } catch let error as CalculationError {
-                guard error == .nonFiniteInput(series: rejection.series, index: warmup) else { throw error }
+        for rejection in rejections {
+            let expected = CalculationError.nonFiniteInput(series: rejection.series, index: warmup)
+            for invalid in [Double.nan, .infinity, -.infinity] {
+                do {
+                    try rejection.peek(stream, warmup, invalid)
+                    throw ServerError.catalogMismatch("peek accepted a non-finite observation")
+                } catch let error as CalculationError where error == expected {}
+                do {
+                    try rejection.update(&stream, warmup, invalid)
+                    throw ServerError.catalogMismatch("update accepted a non-finite observation")
+                } catch let error as CalculationError where error == expected {}
+                checks.range = checks.range && outputRange(stream) == outputRange(copy)
+                checks.values = checks.values && exact.matches(value(lastValue(stream)), value(lastValue(copy)))
             }
-            checks.range = checks.range && outputRange(stream) == outputRange(copy)
-            checks.values = checks.values && exact.matches(value(lastValue(stream)), value(lastValue(copy)))
         }
         for (row, oracle) in replay.enumerated() {
             let index = warmup + row

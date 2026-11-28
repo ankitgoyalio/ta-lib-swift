@@ -2,7 +2,7 @@
 
 static int replay_AC(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInFastPeriod = atoi(options[0]);
@@ -51,7 +51,7 @@ static int replay_AC(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_ACCBANDS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -112,7 +112,7 @@ static int replay_ACCBANDS(int count, double data[6][count], int extra, int unst
 
 static int replay_ACOS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_ACOS_Lookback();
@@ -157,7 +157,7 @@ static int replay_ACOS(int count, double data[6][count], int extra, int unstable
 
 static int replay_AD(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -208,7 +208,7 @@ static int replay_AD(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_ADD(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal0 = data[3];
     const double *inReal1 = data[4];
     (void)options;
@@ -255,7 +255,7 @@ static int replay_ADD(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ADOSC(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -307,7 +307,7 @@ static int replay_ADOSC(int count, double data[6][count], int extra, int unstabl
 
 static int replay_ADR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -354,7 +354,7 @@ static int replay_ADR(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ADX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ADX, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -403,7 +403,7 @@ static int replay_ADX(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ADXR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ADX, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -452,7 +452,7 @@ static int replay_ADXR(int count, double data[6][count], int extra, int unstable
 
 static int replay_ALMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     double optInSigma = strtod(options[1], NULL);
@@ -499,7 +499,7 @@ static int replay_ALMA(int count, double data[6][count], int extra, int unstable
 
 static int replay_AO(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInFastPeriod = atoi(options[0]);
@@ -547,7 +547,7 @@ static int replay_AO(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_APO(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInFastPeriod = atoi(options[0]);
     int optInSlowPeriod = atoi(options[1]);
@@ -601,7 +601,7 @@ static int replay_APO(int count, double data[6][count], int extra, int unstable,
 
 static int replay_AROON(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -654,7 +654,7 @@ static int replay_AROON(int count, double data[6][count], int extra, int unstabl
 
 static int replay_AROONOSC(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -701,7 +701,7 @@ static int replay_AROONOSC(int count, double data[6][count], int extra, int unst
 
 static int replay_ASI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -752,7 +752,7 @@ static int replay_ASI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ASIN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_ASIN_Lookback();
@@ -797,7 +797,7 @@ static int replay_ASIN(int count, double data[6][count], int extra, int unstable
 
 static int replay_ATAN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_ATAN_Lookback();
@@ -842,7 +842,7 @@ static int replay_ATAN(int count, double data[6][count], int extra, int unstable
 
 static int replay_ATR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ATR, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -891,7 +891,7 @@ static int replay_ATR(int count, double data[6][count], int extra, int unstable,
 
 static int replay_AVGDEV(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_AVGDEV_Lookback(optInTimePeriod);
@@ -936,7 +936,7 @@ static int replay_AVGDEV(int count, double data[6][count], int extra, int unstab
 
 static int replay_AVGPRICE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1054,7 +1054,7 @@ static int replay_BBANDS(int count, double data[6][count], int extra, int unstab
 
 static int replay_BBW(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     double optInNbDevUp = strtod(options[1], NULL);
@@ -1109,7 +1109,7 @@ static int replay_BBW(int count, double data[6][count], int extra, int unstable,
 
 static int replay_BETA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal0 = data[3];
     const double *inReal1 = data[4];
     int optInTimePeriod = atoi(options[0]);
@@ -1156,7 +1156,7 @@ static int replay_BETA(int count, double data[6][count], int extra, int unstable
 
 static int replay_BOP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1207,7 +1207,7 @@ static int replay_BOP(int count, double data[6][count], int extra, int unstable,
 
 static int replay_CCI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -1256,7 +1256,7 @@ static int replay_CCI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_CDL2CROWS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1307,7 +1307,7 @@ static int replay_CDL2CROWS(int count, double data[6][count], int extra, int uns
 
 static int replay_CDL3BLACKCROWS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1358,7 +1358,7 @@ static int replay_CDL3BLACKCROWS(int count, double data[6][count], int extra, in
 
 static int replay_CDL3INSIDE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1409,7 +1409,7 @@ static int replay_CDL3INSIDE(int count, double data[6][count], int extra, int un
 
 static int replay_CDL3LINESTRIKE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1460,7 +1460,7 @@ static int replay_CDL3LINESTRIKE(int count, double data[6][count], int extra, in
 
 static int replay_CDL3OUTSIDE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1511,7 +1511,7 @@ static int replay_CDL3OUTSIDE(int count, double data[6][count], int extra, int u
 
 static int replay_CDL3STARSINSOUTH(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1562,7 +1562,7 @@ static int replay_CDL3STARSINSOUTH(int count, double data[6][count], int extra, 
 
 static int replay_CDL3WHITESOLDIERS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1613,7 +1613,7 @@ static int replay_CDL3WHITESOLDIERS(int count, double data[6][count], int extra,
 
 static int replay_CDLABANDONEDBABY(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1664,7 +1664,7 @@ static int replay_CDLABANDONEDBABY(int count, double data[6][count], int extra, 
 
 static int replay_CDLADVANCEBLOCK(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1715,7 +1715,7 @@ static int replay_CDLADVANCEBLOCK(int count, double data[6][count], int extra, i
 
 static int replay_CDLBELTHOLD(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1766,7 +1766,7 @@ static int replay_CDLBELTHOLD(int count, double data[6][count], int extra, int u
 
 static int replay_CDLBREAKAWAY(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1817,7 +1817,7 @@ static int replay_CDLBREAKAWAY(int count, double data[6][count], int extra, int 
 
 static int replay_CDLCLOSINGMARUBOZU(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1868,7 +1868,7 @@ static int replay_CDLCLOSINGMARUBOZU(int count, double data[6][count], int extra
 
 static int replay_CDLCONCEALBABYSWALL(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1919,7 +1919,7 @@ static int replay_CDLCONCEALBABYSWALL(int count, double data[6][count], int extr
 
 static int replay_CDLCOUNTERATTACK(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -1970,7 +1970,7 @@ static int replay_CDLCOUNTERATTACK(int count, double data[6][count], int extra, 
 
 static int replay_CDLDARKCLOUDCOVER(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2021,7 +2021,7 @@ static int replay_CDLDARKCLOUDCOVER(int count, double data[6][count], int extra,
 
 static int replay_CDLDOJISTAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2072,7 +2072,7 @@ static int replay_CDLDOJISTAR(int count, double data[6][count], int extra, int u
 
 static int replay_CDLDRAGONFLYDOJI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2123,7 +2123,7 @@ static int replay_CDLDRAGONFLYDOJI(int count, double data[6][count], int extra, 
 
 static int replay_CDLENGULFING(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2174,7 +2174,7 @@ static int replay_CDLENGULFING(int count, double data[6][count], int extra, int 
 
 static int replay_CDLEVENINGDOJISTAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2225,7 +2225,7 @@ static int replay_CDLEVENINGDOJISTAR(int count, double data[6][count], int extra
 
 static int replay_CDLEVENINGSTAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2276,7 +2276,7 @@ static int replay_CDLEVENINGSTAR(int count, double data[6][count], int extra, in
 
 static int replay_CDLGAPSIDESIDEWHITE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2327,7 +2327,7 @@ static int replay_CDLGAPSIDESIDEWHITE(int count, double data[6][count], int extr
 
 static int replay_CDLGRAVESTONEDOJI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2378,7 +2378,7 @@ static int replay_CDLGRAVESTONEDOJI(int count, double data[6][count], int extra,
 
 static int replay_CDLHAMMER(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2429,7 +2429,7 @@ static int replay_CDLHAMMER(int count, double data[6][count], int extra, int uns
 
 static int replay_CDLHANGINGMAN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2480,7 +2480,7 @@ static int replay_CDLHANGINGMAN(int count, double data[6][count], int extra, int
 
 static int replay_CDLHARAMI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2531,7 +2531,7 @@ static int replay_CDLHARAMI(int count, double data[6][count], int extra, int uns
 
 static int replay_CDLHARAMICROSS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2582,7 +2582,7 @@ static int replay_CDLHARAMICROSS(int count, double data[6][count], int extra, in
 
 static int replay_CDLHIGHWAVE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2633,7 +2633,7 @@ static int replay_CDLHIGHWAVE(int count, double data[6][count], int extra, int u
 
 static int replay_CDLHIKKAKE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2684,7 +2684,7 @@ static int replay_CDLHIKKAKE(int count, double data[6][count], int extra, int un
 
 static int replay_CDLHIKKAKEMOD(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2735,7 +2735,7 @@ static int replay_CDLHIKKAKEMOD(int count, double data[6][count], int extra, int
 
 static int replay_CDLHOMINGPIGEON(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2786,7 +2786,7 @@ static int replay_CDLHOMINGPIGEON(int count, double data[6][count], int extra, i
 
 static int replay_CDLIDENTICAL3CROWS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2837,7 +2837,7 @@ static int replay_CDLIDENTICAL3CROWS(int count, double data[6][count], int extra
 
 static int replay_CDLINNECK(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2888,7 +2888,7 @@ static int replay_CDLINNECK(int count, double data[6][count], int extra, int uns
 
 static int replay_CDLINVERTEDHAMMER(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2939,7 +2939,7 @@ static int replay_CDLINVERTEDHAMMER(int count, double data[6][count], int extra,
 
 static int replay_CDLKICKING(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -2990,7 +2990,7 @@ static int replay_CDLKICKING(int count, double data[6][count], int extra, int un
 
 static int replay_CDLKICKINGBYLENGTH(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3041,7 +3041,7 @@ static int replay_CDLKICKINGBYLENGTH(int count, double data[6][count], int extra
 
 static int replay_CDLLADDERBOTTOM(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3092,7 +3092,7 @@ static int replay_CDLLADDERBOTTOM(int count, double data[6][count], int extra, i
 
 static int replay_CDLLONGLEGGEDDOJI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3143,7 +3143,7 @@ static int replay_CDLLONGLEGGEDDOJI(int count, double data[6][count], int extra,
 
 static int replay_CDLLONGLINE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3194,7 +3194,7 @@ static int replay_CDLLONGLINE(int count, double data[6][count], int extra, int u
 
 static int replay_CDLMARUBOZU(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3245,7 +3245,7 @@ static int replay_CDLMARUBOZU(int count, double data[6][count], int extra, int u
 
 static int replay_CDLMATCHINGLOW(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3296,7 +3296,7 @@ static int replay_CDLMATCHINGLOW(int count, double data[6][count], int extra, in
 
 static int replay_CDLMATHOLD(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3347,7 +3347,7 @@ static int replay_CDLMATHOLD(int count, double data[6][count], int extra, int un
 
 static int replay_CDLMORNINGDOJISTAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3398,7 +3398,7 @@ static int replay_CDLMORNINGDOJISTAR(int count, double data[6][count], int extra
 
 static int replay_CDLMORNINGSTAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3449,7 +3449,7 @@ static int replay_CDLMORNINGSTAR(int count, double data[6][count], int extra, in
 
 static int replay_CDLONNECK(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3500,7 +3500,7 @@ static int replay_CDLONNECK(int count, double data[6][count], int extra, int uns
 
 static int replay_CDLPIERCING(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3551,7 +3551,7 @@ static int replay_CDLPIERCING(int count, double data[6][count], int extra, int u
 
 static int replay_CDLRICKSHAWMAN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3602,7 +3602,7 @@ static int replay_CDLRICKSHAWMAN(int count, double data[6][count], int extra, in
 
 static int replay_CDLRISEFALL3METHODS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3653,7 +3653,7 @@ static int replay_CDLRISEFALL3METHODS(int count, double data[6][count], int extr
 
 static int replay_CDLSEPARATINGLINES(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3704,7 +3704,7 @@ static int replay_CDLSEPARATINGLINES(int count, double data[6][count], int extra
 
 static int replay_CDLSHOOTINGSTAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3755,7 +3755,7 @@ static int replay_CDLSHOOTINGSTAR(int count, double data[6][count], int extra, i
 
 static int replay_CDLSHORTLINE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3806,7 +3806,7 @@ static int replay_CDLSHORTLINE(int count, double data[6][count], int extra, int 
 
 static int replay_CDLSPINNINGTOP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3857,7 +3857,7 @@ static int replay_CDLSPINNINGTOP(int count, double data[6][count], int extra, in
 
 static int replay_CDLSTALLEDPATTERN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3908,7 +3908,7 @@ static int replay_CDLSTALLEDPATTERN(int count, double data[6][count], int extra,
 
 static int replay_CDLSTICKSANDWICH(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -3959,7 +3959,7 @@ static int replay_CDLSTICKSANDWICH(int count, double data[6][count], int extra, 
 
 static int replay_CDLTAKURI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -4010,7 +4010,7 @@ static int replay_CDLTAKURI(int count, double data[6][count], int extra, int uns
 
 static int replay_CDLTASUKIGAP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -4061,7 +4061,7 @@ static int replay_CDLTASUKIGAP(int count, double data[6][count], int extra, int 
 
 static int replay_CDLTHRUSTING(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -4112,7 +4112,7 @@ static int replay_CDLTHRUSTING(int count, double data[6][count], int extra, int 
 
 static int replay_CDLTRISTAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -4163,7 +4163,7 @@ static int replay_CDLTRISTAR(int count, double data[6][count], int extra, int un
 
 static int replay_CDLUNIQUE3RIVER(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -4214,7 +4214,7 @@ static int replay_CDLUNIQUE3RIVER(int count, double data[6][count], int extra, i
 
 static int replay_CDLUPSIDEGAP2CROWS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -4265,7 +4265,7 @@ static int replay_CDLUPSIDEGAP2CROWS(int count, double data[6][count], int extra
 
 static int replay_CDLXSIDEGAP3METHODS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -4316,7 +4316,7 @@ static int replay_CDLXSIDEGAP3METHODS(int count, double data[6][count], int extr
 
 static int replay_CEIL(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_CEIL_Lookback();
@@ -4361,7 +4361,7 @@ static int replay_CEIL(int count, double data[6][count], int extra, int unstable
 
 static int replay_CG(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_CG_Lookback(optInTimePeriod);
@@ -4406,7 +4406,7 @@ static int replay_CG(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_CHOP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -4455,7 +4455,7 @@ static int replay_CHOP(int count, double data[6][count], int extra, int unstable
 
 static int replay_CHOPTR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -4504,7 +4504,7 @@ static int replay_CHOPTR(int count, double data[6][count], int extra, int unstab
 
 static int replay_CKSP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ATR, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -4561,7 +4561,7 @@ static int replay_CKSP(int count, double data[6][count], int extra, int unstable
 
 static int replay_CMF(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -4612,7 +4612,7 @@ static int replay_CMF(int count, double data[6][count], int extra, int unstable,
 
 static int replay_CMO(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_CMO, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_CMO_Lookback(optInTimePeriod);
@@ -4657,7 +4657,7 @@ static int replay_CMO(int count, double data[6][count], int extra, int unstable,
 
 static int replay_CMOU(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_CMOU_Lookback(optInTimePeriod);
@@ -4702,7 +4702,7 @@ static int replay_CMOU(int count, double data[6][count], int extra, int unstable
 
 static int replay_COPPOCK(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInWMAPeriod = atoi(options[0]);
     int optInROC1Period = atoi(options[1]);
@@ -4749,7 +4749,7 @@ static int replay_COPPOCK(int count, double data[6][count], int extra, int unsta
 
 static int replay_CORREL(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal0 = data[3];
     const double *inReal1 = data[4];
     int optInTimePeriod = atoi(options[0]);
@@ -4796,7 +4796,7 @@ static int replay_CORREL(int count, double data[6][count], int extra, int unstab
 
 static int replay_COS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_COS_Lookback();
@@ -4841,7 +4841,7 @@ static int replay_COS(int count, double data[6][count], int extra, int unstable,
 
 static int replay_COSH(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_COSH_Lookback();
@@ -4886,7 +4886,7 @@ static int replay_COSH(int count, double data[6][count], int extra, int unstable
 
 static int replay_CRSI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int optInStreakPeriod = atoi(options[1]);
@@ -4933,7 +4933,7 @@ static int replay_CRSI(int count, double data[6][count], int extra, int unstable
 
 static int replay_CTI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_CTI_Lookback(optInTimePeriod);
@@ -4978,7 +4978,7 @@ static int replay_CTI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_CUMSUM(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_CUMSUM_Lookback();
@@ -5023,7 +5023,7 @@ static int replay_CUMSUM(int count, double data[6][count], int extra, int unstab
 
 static int replay_CVI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -5071,7 +5071,7 @@ static int replay_CVI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_DEMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_EMA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_DEMA_Lookback(optInTimePeriod);
@@ -5116,7 +5116,7 @@ static int replay_DEMA(int count, double data[6][count], int extra, int unstable
 
 static int replay_DIV(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal0 = data[3];
     const double *inReal1 = data[4];
     (void)options;
@@ -5163,7 +5163,7 @@ static int replay_DIV(int count, double data[6][count], int extra, int unstable,
 
 static int replay_DONCHIAN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -5222,7 +5222,7 @@ static int replay_DONCHIAN(int count, double data[6][count], int extra, int unst
 
 static int replay_DOSC(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int optInFirstPeriod = atoi(options[1]);
@@ -5270,7 +5270,7 @@ static int replay_DOSC(int count, double data[6][count], int extra, int unstable
 
 static int replay_DPO(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_DPO_Lookback(optInTimePeriod);
@@ -5315,7 +5315,7 @@ static int replay_DPO(int count, double data[6][count], int extra, int unstable,
 
 static int replay_DX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_DX, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -5364,7 +5364,7 @@ static int replay_DX(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_EFI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inClose = data[3];
     const double *inVolume = data[4];
     int optInTimePeriod = atoi(options[0]);
@@ -5411,7 +5411,7 @@ static int replay_EFI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_EMV(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inVolume = data[4];
@@ -5461,7 +5461,7 @@ static int replay_EMV(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ER(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_ER_Lookback(optInTimePeriod);
@@ -5506,7 +5506,7 @@ static int replay_ER(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_ERI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -5561,7 +5561,7 @@ static int replay_ERI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_EXP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_EXP_Lookback();
@@ -5606,7 +5606,7 @@ static int replay_EXP(int count, double data[6][count], int extra, int unstable,
 
 static int replay_FISHER(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_FISHER, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -5659,7 +5659,7 @@ static int replay_FISHER(int count, double data[6][count], int extra, int unstab
 
 static int replay_FLOOR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_FLOOR_Lookback();
@@ -5704,7 +5704,7 @@ static int replay_FLOOR(int count, double data[6][count], int extra, int unstabl
 
 static int replay_FOSC(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_FOSC_Lookback(optInTimePeriod);
@@ -5749,7 +5749,7 @@ static int replay_FOSC(int count, double data[6][count], int extra, int unstable
 
 static int replay_FRACTAL(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInLeftBars = atoi(options[0]);
@@ -5803,7 +5803,7 @@ static int replay_FRACTAL(int count, double data[6][count], int extra, int unsta
 
 static int replay_FRAMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_FRAMA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -5857,7 +5857,7 @@ static int replay_FRAMA(int count, double data[6][count], int extra, int unstabl
 
 static int replay_HA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -5926,7 +5926,7 @@ static int replay_HA(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_HMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_HMA_Lookback(optInTimePeriod);
@@ -5971,7 +5971,7 @@ static int replay_HMA(int count, double data[6][count], int extra, int unstable,
 
 static int replay_HT_DCPERIOD(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_DCPERIOD, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_HT_DCPERIOD_Lookback();
@@ -6016,7 +6016,7 @@ static int replay_HT_DCPERIOD(int count, double data[6][count], int extra, int u
 
 static int replay_HT_DCPHASE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_DCPHASE, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_HT_DCPHASE_Lookback();
@@ -6061,7 +6061,7 @@ static int replay_HT_DCPHASE(int count, double data[6][count], int extra, int un
 
 static int replay_HT_PHASOR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_PHASOR, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_HT_PHASOR_Lookback();
@@ -6112,7 +6112,7 @@ static int replay_HT_PHASOR(int count, double data[6][count], int extra, int uns
 
 static int replay_HT_SINE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_SINE, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_HT_SINE_Lookback();
@@ -6163,7 +6163,7 @@ static int replay_HT_SINE(int count, double data[6][count], int extra, int unsta
 
 static int replay_HT_TRENDLINE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_TRENDLINE, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_HT_TRENDLINE_Lookback();
@@ -6208,7 +6208,7 @@ static int replay_HT_TRENDLINE(int count, double data[6][count], int extra, int 
 
 static int replay_HT_TRENDMODE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_HT_TRENDMODE, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_HT_TRENDMODE_Lookback();
@@ -6253,7 +6253,7 @@ static int replay_HT_TRENDMODE(int count, double data[6][count], int extra, int 
 
 static int replay_IBS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -6302,7 +6302,7 @@ static int replay_IBS(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ICHIMOKU(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTenkanPeriod = atoi(options[0]);
@@ -6369,7 +6369,7 @@ static int replay_ICHIMOKU(int count, double data[6][count], int extra, int unst
 
 static int replay_IMI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inClose = data[3];
     int optInTimePeriod = atoi(options[0]);
@@ -6416,7 +6416,7 @@ static int replay_IMI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_KAMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_KAMA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_KAMA_Lookback(optInTimePeriod);
@@ -6524,7 +6524,7 @@ static int replay_KC(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_KDJ(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -6596,7 +6596,7 @@ static int replay_KDJ(int count, double data[6][count], int extra, int unstable,
 
 static int replay_KST(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInROC1Period = atoi(options[0]);
     int optInROC2Period = atoi(options[1]);
@@ -6655,7 +6655,7 @@ static int replay_KST(int count, double data[6][count], int extra, int unstable,
 
 static int replay_KSTEXT(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInROC1Period = atoi(options[0]);
     int optInROC2Period = atoi(options[1]);
@@ -6723,7 +6723,7 @@ static int replay_KSTEXT(int count, double data[6][count], int extra, int unstab
 
 static int replay_KURTOSIS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_KURTOSIS_Lookback(optInTimePeriod);
@@ -6768,7 +6768,7 @@ static int replay_KURTOSIS(int count, double data[6][count], int extra, int unst
 
 static int replay_KVO(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -6827,7 +6827,7 @@ static int replay_KVO(int count, double data[6][count], int extra, int unstable,
 
 static int replay_LINEARREG(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_LINEARREG_Lookback(optInTimePeriod);
@@ -6872,7 +6872,7 @@ static int replay_LINEARREG(int count, double data[6][count], int extra, int uns
 
 static int replay_LINEARREG_ANGLE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_LINEARREG_ANGLE_Lookback(optInTimePeriod);
@@ -6917,7 +6917,7 @@ static int replay_LINEARREG_ANGLE(int count, double data[6][count], int extra, i
 
 static int replay_LINEARREG_INTERCEPT(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_LINEARREG_INTERCEPT_Lookback(optInTimePeriod);
@@ -6962,7 +6962,7 @@ static int replay_LINEARREG_INTERCEPT(int count, double data[6][count], int extr
 
 static int replay_LINEARREG_SLOPE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_LINEARREG_SLOPE_Lookback(optInTimePeriod);
@@ -7007,7 +7007,7 @@ static int replay_LINEARREG_SLOPE(int count, double data[6][count], int extra, i
 
 static int replay_LN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_LN_Lookback();
@@ -7052,7 +7052,7 @@ static int replay_LN(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_LOG10(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_LOG10_Lookback();
@@ -7150,7 +7150,7 @@ static int replay_MA(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_MACDEXT(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInFastPeriod = atoi(options[0]);
     int optInFastMAType = atoi(options[1]);
@@ -7219,7 +7219,7 @@ static int replay_MACDEXT(int count, double data[6][count], int extra, int unsta
 
 static int replay_MACDFIX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInSignalPeriod = atoi(options[0]);
     int lookback = TA_MACDFIX_Lookback(optInSignalPeriod);
@@ -7276,7 +7276,7 @@ static int replay_MACDFIX(int count, double data[6][count], int extra, int unsta
 
 static int replay_MAMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_MAMA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     double optInFastLimit = strtod(options[0], NULL);
     double optInSlowLimit = strtod(options[1], NULL);
@@ -7328,7 +7328,7 @@ static int replay_MAMA(int count, double data[6][count], int extra, int unstable
 
 static int replay_MARKETFI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inVolume = data[4];
@@ -7377,7 +7377,7 @@ static int replay_MARKETFI(int count, double data[6][count], int extra, int unst
 
 static int replay_MASSI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInFastPeriod = atoi(options[0]);
@@ -7490,7 +7490,7 @@ static int replay_MAVP(int count, double data[6][count], int extra, int unstable
 
 static int replay_MAX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MAX_Lookback(optInTimePeriod);
@@ -7535,7 +7535,7 @@ static int replay_MAX(int count, double data[6][count], int extra, int unstable,
 
 static int replay_MAXINDEX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MAXINDEX_Lookback(optInTimePeriod);
@@ -7580,7 +7580,7 @@ static int replay_MAXINDEX(int count, double data[6][count], int extra, int unst
 
 static int replay_MCGD(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_MCGD, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MCGD_Lookback(optInTimePeriod);
@@ -7625,7 +7625,7 @@ static int replay_MCGD(int count, double data[6][count], int extra, int unstable
 
 static int replay_MEDIAN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MEDIAN_Lookback(optInTimePeriod);
@@ -7670,7 +7670,7 @@ static int replay_MEDIAN(int count, double data[6][count], int extra, int unstab
 
 static int replay_MEDPRICE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     (void)options;
@@ -7717,7 +7717,7 @@ static int replay_MEDPRICE(int count, double data[6][count], int extra, int unst
 
 static int replay_MFI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -7768,7 +7768,7 @@ static int replay_MFI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_MIDPOINT(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MIDPOINT_Lookback(optInTimePeriod);
@@ -7813,7 +7813,7 @@ static int replay_MIDPOINT(int count, double data[6][count], int extra, int unst
 
 static int replay_MIDPRICE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -7860,7 +7860,7 @@ static int replay_MIDPRICE(int count, double data[6][count], int extra, int unst
 
 static int replay_MIN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MIN_Lookback(optInTimePeriod);
@@ -7905,7 +7905,7 @@ static int replay_MIN(int count, double data[6][count], int extra, int unstable,
 
 static int replay_MININDEX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MININDEX_Lookback(optInTimePeriod);
@@ -7950,7 +7950,7 @@ static int replay_MININDEX(int count, double data[6][count], int extra, int unst
 
 static int replay_MINMAX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MINMAX_Lookback(optInTimePeriod);
@@ -8001,7 +8001,7 @@ static int replay_MINMAX(int count, double data[6][count], int extra, int unstab
 
 static int replay_MINMAXINDEX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MINMAXINDEX_Lookback(optInTimePeriod);
@@ -8052,7 +8052,7 @@ static int replay_MINMAXINDEX(int count, double data[6][count], int extra, int u
 
 static int replay_MINUS_DI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_MINUS_DI, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -8101,7 +8101,7 @@ static int replay_MINUS_DI(int count, double data[6][count], int extra, int unst
 
 static int replay_MINUS_DM(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_MINUS_DM, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -8148,7 +8148,7 @@ static int replay_MINUS_DM(int count, double data[6][count], int extra, int unst
 
 static int replay_MOM(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_MOM_Lookback(optInTimePeriod);
@@ -8193,7 +8193,7 @@ static int replay_MOM(int count, double data[6][count], int extra, int unstable,
 
 static int replay_MULT(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal0 = data[3];
     const double *inReal1 = data[4];
     (void)options;
@@ -8240,7 +8240,7 @@ static int replay_MULT(int count, double data[6][count], int extra, int unstable
 
 static int replay_NATR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_NATR, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -8289,7 +8289,7 @@ static int replay_NATR(int count, double data[6][count], int extra, int unstable
 
 static int replay_NVI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inClose = data[3];
     const double *inVolume = data[4];
     (void)options;
@@ -8336,7 +8336,7 @@ static int replay_NVI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_OBV(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     const double *inVolume = data[4];
     (void)options;
@@ -8383,7 +8383,7 @@ static int replay_OBV(int count, double data[6][count], int extra, int unstable,
 
 static int replay_PERCENTB(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     double optInNbDevUp = strtod(options[1], NULL);
@@ -8438,7 +8438,7 @@ static int replay_PERCENTB(int count, double data[6][count], int extra, int unst
 
 static int replay_PERCENTILE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     double optInPercentile = strtod(options[1], NULL);
@@ -8484,7 +8484,7 @@ static int replay_PERCENTILE(int count, double data[6][count], int extra, int un
 
 static int replay_PERCENTRANK(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_PERCENTRANK_Lookback(optInTimePeriod);
@@ -8529,7 +8529,7 @@ static int replay_PERCENTRANK(int count, double data[6][count], int extra, int u
 
 static int replay_PLUS_DI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_PLUS_DI, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -8578,7 +8578,7 @@ static int replay_PLUS_DI(int count, double data[6][count], int extra, int unsta
 
 static int replay_PLUS_DM(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_PLUS_DM, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -8625,7 +8625,7 @@ static int replay_PLUS_DM(int count, double data[6][count], int extra, int unsta
 
 static int replay_PPO(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInFastPeriod = atoi(options[0]);
     int optInSlowPeriod = atoi(options[1]);
@@ -8679,7 +8679,7 @@ static int replay_PPO(int count, double data[6][count], int extra, int unstable,
 
 static int replay_PSO(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -8729,7 +8729,7 @@ static int replay_PSO(int count, double data[6][count], int extra, int unstable,
 
 static int replay_PVI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inClose = data[3];
     const double *inVolume = data[4];
     (void)options;
@@ -8776,7 +8776,7 @@ static int replay_PVI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_PVO(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inVolume = data[4];
     int optInFastPeriod = atoi(options[0]);
     int optInSlowPeriod = atoi(options[1]);
@@ -8830,7 +8830,7 @@ static int replay_PVO(int count, double data[6][count], int extra, int unstable,
 
 static int replay_PVT(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inClose = data[3];
     const double *inVolume = data[4];
     (void)options;
@@ -8877,7 +8877,7 @@ static int replay_PVT(int count, double data[6][count], int extra, int unstable,
 
 static int replay_QSTICK(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inClose = data[3];
     int optInTimePeriod = atoi(options[0]);
@@ -8924,7 +8924,7 @@ static int replay_QSTICK(int count, double data[6][count], int extra, int unstab
 
 static int replay_RMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_RMA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_RMA_Lookback(optInTimePeriod);
@@ -8969,7 +8969,7 @@ static int replay_RMA(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ROC(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_ROC_Lookback(optInTimePeriod);
@@ -9014,7 +9014,7 @@ static int replay_ROC(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ROCP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_ROCP_Lookback(optInTimePeriod);
@@ -9059,7 +9059,7 @@ static int replay_ROCP(int count, double data[6][count], int extra, int unstable
 
 static int replay_ROCR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_ROCR_Lookback(optInTimePeriod);
@@ -9104,7 +9104,7 @@ static int replay_ROCR(int count, double data[6][count], int extra, int unstable
 
 static int replay_ROCR100(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_ROCR100_Lookback(optInTimePeriod);
@@ -9149,7 +9149,7 @@ static int replay_ROCR100(int count, double data[6][count], int extra, int unsta
 
 static int replay_ROGERSSATCHELL(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -9201,7 +9201,7 @@ static int replay_ROGERSSATCHELL(int count, double data[6][count], int extra, in
 
 static int replay_RSI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_RSI, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_RSI_Lookback(optInTimePeriod);
@@ -9246,7 +9246,7 @@ static int replay_RSI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_RVI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_RVI, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int optInStdDevPeriod = atoi(options[1]);
@@ -9292,7 +9292,7 @@ static int replay_RVI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_RVIR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     int optInTimePeriod = atoi(options[0]);
@@ -9340,7 +9340,7 @@ static int replay_RVIR(int count, double data[6][count], int extra, int unstable
 
 static int replay_RVOL(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inVolume = data[4];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_RVOL_Lookback(optInTimePeriod);
@@ -9385,7 +9385,7 @@ static int replay_RVOL(int count, double data[6][count], int extra, int unstable
 
 static int replay_SAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     double optInAcceleration = strtod(options[0], NULL);
@@ -9433,7 +9433,7 @@ static int replay_SAR(int count, double data[6][count], int extra, int unstable,
 
 static int replay_SAREXT(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     double optInStartValue = strtod(options[0], NULL);
@@ -9487,7 +9487,7 @@ static int replay_SAREXT(int count, double data[6][count], int extra, int unstab
 
 static int replay_SI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inOpen = data[0];
     const double *inHigh = data[1];
     const double *inLow = data[2];
@@ -9538,7 +9538,7 @@ static int replay_SI(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_SIN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_SIN_Lookback();
@@ -9583,7 +9583,7 @@ static int replay_SIN(int count, double data[6][count], int extra, int unstable,
 
 static int replay_SINH(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_SINH_Lookback();
@@ -9628,7 +9628,7 @@ static int replay_SINH(int count, double data[6][count], int extra, int unstable
 
 static int replay_SMI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -9686,7 +9686,7 @@ static int replay_SMI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_SQRT(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_SQRT_Lookback();
@@ -9731,7 +9731,7 @@ static int replay_SQRT(int count, double data[6][count], int extra, int unstable
 
 static int replay_SQZMOM(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -9791,7 +9791,7 @@ static int replay_SQZMOM(int count, double data[6][count], int extra, int unstab
 
 static int replay_STC(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_STC, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInFastPeriod = atoi(options[0]);
     int optInSlowPeriod = atoi(options[1]);
@@ -9838,7 +9838,7 @@ static int replay_STC(int count, double data[6][count], int extra, int unstable,
 
 static int replay_STDDEV(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     double optInNbDev = strtod(options[1], NULL);
@@ -9884,7 +9884,7 @@ static int replay_STDDEV(int count, double data[6][count], int extra, int unstab
 
 static int replay_STOCH(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -9950,7 +9950,7 @@ static int replay_STOCH(int count, double data[6][count], int extra, int unstabl
 
 static int replay_STOCHF(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -10014,7 +10014,7 @@ static int replay_STOCHF(int count, double data[6][count], int extra, int unstab
 
 static int replay_STOCHRSI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int optInFastK_Period = atoi(options[1]);
@@ -10075,7 +10075,7 @@ static int replay_STOCHRSI(int count, double data[6][count], int extra, int unst
 
 static int replay_SUB(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal0 = data[3];
     const double *inReal1 = data[4];
     (void)options;
@@ -10122,7 +10122,7 @@ static int replay_SUB(int count, double data[6][count], int extra, int unstable,
 
 static int replay_SUM(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_SUM_Lookback(optInTimePeriod);
@@ -10167,7 +10167,7 @@ static int replay_SUM(int count, double data[6][count], int extra, int unstable,
 
 static int replay_SUPERTREND(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ATR, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -10223,7 +10223,7 @@ static int replay_SUPERTREND(int count, double data[6][count], int extra, int un
 
 static int replay_SWAK_2PHP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_SWAK_2PHP, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_SWAK_2PHP_Lookback(optInTimePeriod);
@@ -10268,7 +10268,7 @@ static int replay_SWAK_2PHP(int count, double data[6][count], int extra, int uns
 
 static int replay_SWAK_BP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_SWAK_BP, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     double optInDelta = strtod(options[1], NULL);
@@ -10314,7 +10314,7 @@ static int replay_SWAK_BP(int count, double data[6][count], int extra, int unsta
 
 static int replay_SWAK_BUTTER(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_SWAK_BUTTER, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_SWAK_BUTTER_Lookback(optInTimePeriod);
@@ -10359,7 +10359,7 @@ static int replay_SWAK_BUTTER(int count, double data[6][count], int extra, int u
 
 static int replay_SWAK_GAUSS(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_SWAK_GAUSS, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_SWAK_GAUSS_Lookback(optInTimePeriod);
@@ -10404,7 +10404,7 @@ static int replay_SWAK_GAUSS(int count, double data[6][count], int extra, int un
 
 static int replay_SWAK_HP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_SWAK_HP, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_SWAK_HP_Lookback(optInTimePeriod);
@@ -10449,7 +10449,7 @@ static int replay_SWAK_HP(int count, double data[6][count], int extra, int unsta
 
 static int replay_T3(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_T3, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     double optInVFactor = strtod(options[1], NULL);
@@ -10495,7 +10495,7 @@ static int replay_T3(int count, double data[6][count], int extra, int unstable, 
 
 static int replay_TAN(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_TAN_Lookback();
@@ -10540,7 +10540,7 @@ static int replay_TAN(int count, double data[6][count], int extra, int unstable,
 
 static int replay_TANH(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     (void)options;
     int lookback = TA_TANH_Lookback();
@@ -10585,7 +10585,7 @@ static int replay_TANH(int count, double data[6][count], int extra, int unstable
 
 static int replay_TEMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_EMA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_TEMA_Lookback(optInTimePeriod);
@@ -10630,7 +10630,7 @@ static int replay_TEMA(int count, double data[6][count], int extra, int unstable
 
 static int replay_TRANGE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -10679,7 +10679,7 @@ static int replay_TRANGE(int count, double data[6][count], int extra, int unstab
 
 static int replay_TRIMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_TRIMA_Lookback(optInTimePeriod);
@@ -10724,7 +10724,7 @@ static int replay_TRIMA(int count, double data[6][count], int extra, int unstabl
 
 static int replay_TRIX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_TRIX_Lookback(optInTimePeriod);
@@ -10769,7 +10769,7 @@ static int replay_TRIX(int count, double data[6][count], int extra, int unstable
 
 static int replay_TSF(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_TSF_Lookback(optInTimePeriod);
@@ -10814,7 +10814,7 @@ static int replay_TSF(int count, double data[6][count], int extra, int unstable,
 
 static int replay_TSI(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInFirstPeriod = atoi(options[0]);
     int optInSecondPeriod = atoi(options[1]);
@@ -10860,7 +10860,7 @@ static int replay_TSI(int count, double data[6][count], int extra, int unstable,
 
 static int replay_TYPPRICE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -10909,7 +10909,7 @@ static int replay_TYPPRICE(int count, double data[6][count], int extra, int unst
 
 static int replay_ULTOSC(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -10960,7 +10960,7 @@ static int replay_ULTOSC(int count, double data[6][count], int extra, int unstab
 
 static int replay_VAR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     double optInNbDev = strtod(options[1], NULL);
@@ -11006,7 +11006,7 @@ static int replay_VAR(int count, double data[6][count], int extra, int unstable,
 
 static int replay_VHF(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_VHF_Lookback(optInTimePeriod);
@@ -11051,7 +11051,7 @@ static int replay_VHF(int count, double data[6][count], int extra, int unstable,
 
 static int replay_VIDYA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_VIDYA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int optInCMOPeriod = atoi(options[1]);
@@ -11097,7 +11097,7 @@ static int replay_VIDYA(int count, double data[6][count], int extra, int unstabl
 
 static int replay_VORTEX(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -11152,7 +11152,7 @@ static int replay_VORTEX(int count, double data[6][count], int extra, int unstab
 
 static int replay_VWAP(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -11203,7 +11203,7 @@ static int replay_VWAP(int count, double data[6][count], int extra, int unstable
 
 static int replay_VWMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     const double *inVolume = data[4];
     int optInTimePeriod = atoi(options[0]);
@@ -11250,7 +11250,7 @@ static int replay_VWMA(int count, double data[6][count], int extra, int unstable
 
 static int replay_WAD(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -11299,7 +11299,7 @@ static int replay_WAD(int count, double data[6][count], int extra, int unstable,
 
 static int replay_WAVETREND(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -11356,7 +11356,7 @@ static int replay_WAVETREND(int count, double data[6][count], int extra, int uns
 
 static int replay_WCLPRICE(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -11405,7 +11405,7 @@ static int replay_WCLPRICE(int count, double data[6][count], int extra, int unst
 
 static int replay_WILLR(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     const double *inClose = data[3];
@@ -11454,7 +11454,7 @@ static int replay_WILLR(int count, double data[6][count], int extra, int unstabl
 
 static int replay_WMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_WMA_Lookback(optInTimePeriod);
@@ -11499,7 +11499,7 @@ static int replay_WMA(int count, double data[6][count], int extra, int unstable,
 
 static int replay_ZIGZAG(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    (void)unstable;
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inHigh = data[1];
     const double *inLow = data[2];
     double optInSensitivity = strtod(options[0], NULL);
@@ -11559,7 +11559,7 @@ static int replay_ZIGZAG(int count, double data[6][count], int extra, int unstab
 
 static int replay_ZLEMA(int count, double data[6][count], int extra, int unstable, char **options)
 {
-    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_EMA, (unsigned int)unstable));
+    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));
     const double *inReal = data[3];
     int optInTimePeriod = atoi(options[0]);
     int lookback = TA_ZLEMA_Lookback(optInTimePeriod);

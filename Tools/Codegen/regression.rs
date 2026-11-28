@@ -17,17 +17,17 @@ impl Registration {
         Self { swift_entries: String::new(), c_functions: String::new(), c_entries: String::new() }
     }
 
-    pub fn register(&mut self, function: &FuncDef, row: &FuncRow) {
+    pub fn register(&mut self, function: &FuncDef, row: &FuncRow, prototype: bool) {
         let signature = Signature::new(row).unwrap_or_else(|error| panic!("{}: {error}", row.name));
         let unstable = match row.name.as_str() {
             "ADXR" => Some("TA_FUNC_UNST_ADX"),
             "CKSP" | "SUPERTREND" => Some("TA_FUNC_UNST_ATR"),
-            "DEMA" | "TEMA" | "ZLEMA" => Some("TA_FUNC_UNST_EMA"),
+            "DEMA" | "MACD" | "TEMA" | "ZLEMA" => Some("TA_FUNC_UNST_EMA"),
             "BBANDS" | "KC" | "MA" | "MAVP" => Some("TA_FUNC_UNST_ALL"),
             _ => row.unst.as_ref().map(|unst| unst.c_name.as_str()),
         };
         self.swift(function, &signature, unstable);
-        self.c(function, &signature, unstable);
+        if !prototype { self.c(function, &signature); }
     }
 
     pub fn write(self, output: &Path) {
@@ -75,6 +75,38 @@ impl Registration {
         if name.starts_with("CDL") {
             writeln!(source, "        candleDisplayShift: {{ context, fields in\n            {check}context.{method}DisplayShift({options})\n        }},").unwrap();
         }
+        let options = sig.options.iter().map(|option| argument(&option.label, &option.name));
+        let history_args = |series: Vec<String>| joined(sig.inputs.iter().zip(series).map(|(input, value)| {
+            let label = if input.label == "_" && (sig.inputs.len() == 1 || name == "MAVP") { "history" } else { &input.label };
+            argument(label, &value)
+        }).chain(options.clone()));
+        let output_labels = |index: usize, label: &str| {
+            if name == "MACD" { ["line", "signal", "histogram"][index].to_owned() } else { label.to_owned() }
+        };
+        let batch = joined(sig.outputs.iter().enumerate().map(|(index, output)| {
+            let field = if sig.outputs.len() > 1 { format!("values.{}", output_labels(index, &output.label)) } else { "values".into() };
+            format!(".{}({field})", output.kind)
+        }));
+        let value_type = if name == "MACD" { "MACDValues<Double>".into() } else { sig.value_type(name, false) };
+        let output = joined(sig.outputs.iter().enumerate().map(|(index, output)| {
+            let value = if sig.outputs.len() > 1 { format!("value.{}", output_labels(index, &output.label)) } else { "value".into() };
+            format!(".{}({value})", output.kind)
+        }));
+        let scalar = |reject: Option<usize>| joined(sig.inputs.iter().enumerate().map(|(position, input)| {
+            let value = if reject == Some(position) { "invalid".to_string() } else { format!("{}[index]", input.name) };
+            argument(&input.label, &value)
+        }));
+        writeln!(source, "        open: {{ context, fields, inputs, operation in").unwrap();
+        for (index, input) in sig.inputs.iter().enumerate() {
+            writeln!(source, "            let {} = try inputs[{index}].{}Values()", input.name, input.kind).unwrap();
+        }
+        for opt in &sig.options {
+            writeln!(source, "            let {} = {}", opt.name, read_option(opt)).unwrap();
+        }
+        let args = history_args(sig.inputs.iter().map(|input| input.name.clone()).collect());
+        let warmup = history_args(sig.inputs.iter().map(|input| format!("Array({}.prefix(first + 1))", input.name)).collect());
+        let ordinary = scalar(None);
+        writeln!(source, "            switch operation {{\n            case .fill:\n                let result = try context.open{name}AndFill({args}).result\n                return (result.outputOffset, {{ values in [{batch}] }}(result.values))\n            case .open:\n                _ = try context.open{name}({args})\n                return (nil, [])\n            case let .updates(first, count):\n                var stream = try context.open{name}({warmup})\n                let scalars: ({value_type}) -> [Scalar] = {{ value in [{output}] }}\n                return (first, try collectUpdates(start: first, count: count, initial: scalars(stream.value)) {{ index in\n                    try scalars(stream.update({ordinary}))\n                }})\n            }}\n        }},").unwrap();
         writeln!(source, "        replay: {{ context, fields, leg, comparison in").unwrap();
         for (index, input) in sig.inputs.iter().enumerate() {
             writeln!(source, "            let {} = try leg.inputs[{index}].{}Values()", input.name, input.kind).unwrap();
@@ -82,46 +114,31 @@ impl Registration {
         for opt in &sig.options {
             writeln!(source, "            let {} = {}", opt.name, read_option(opt)).unwrap();
         }
-        let options = sig.options.iter().map(|option| argument(&option.label, &option.name));
-        let history = |limit: Option<&str>| joined(sig.inputs.iter().map(|input| {
-            let label = if input.label == "_" && (sig.inputs.len() == 1 || name == "MAVP") { "history" } else { &input.label };
-            let value = if let Some(limit) = limit { format!("Array({}.prefix(leg.{limit}))", input.name) } else { input.name.clone() };
-            argument(label, &value)
-        }).chain(options.clone()));
-        let scalar = |reject: Option<usize>| joined(sig.inputs.iter().enumerate().map(|(position, input)| {
-            let value = if reject == Some(position) { ".nan".to_string() } else { format!("{}[index]", input.name) };
-            argument(&input.label, &value)
-        }));
+        let history = |limit: Option<&str>| history_args(sig.inputs.iter().map(|input| {
+            if let Some(limit) = limit { format!("Array({}.prefix(leg.{limit}))", input.name) } else { input.name.clone() }
+        }).collect());
         let ordinary = scalar(None);
-        let rejection = if let Some((position, input)) = sig.inputs.iter().enumerate().find(|(_, input)| input.kind == "real") {
-            format!(",\n                rejection: ({:?}, {{ stream, index in _ = try stream.update({}) }})", input.name, scalar(Some(position)))
-        } else { String::new() };
-        let value_type = sig.value_type(name, false);
-        let output = joined(sig.outputs.iter().map(|output| {
-            let value = if sig.outputs.len() > 1 { format!("value.{}", output.label) } else { "value".into() };
-            format!(".{}({value})", output.kind)
+        let rejection = joined(sig.inputs.iter().enumerate().filter(|(_, input)| input.kind == "real").map(|(position, input)| {
+            let args = scalar(Some(position));
+            format!("({:?}, {{ stream, index, invalid in _ = try stream.peek({args}) }}, {{ stream, index, invalid in _ = try stream.update({args}) }})", input.name)
         }));
-        let batch = joined(sig.outputs.iter().map(|output| {
-            let field = if sig.outputs.len() > 1 { format!("values.{}", output.label) } else { "values".into() };
-            format!(".{}({field})", output.kind)
-        }));
-        writeln!(source, "            try leg.checkShortHistory {{ _ = try context.open{name}({}) }}", history(Some("offset"))).unwrap();
+        let short = history(Some("offset"));
+        writeln!(source, "            try leg.checkShortHistory {{ _ = try context.open{name}({short}) }}").unwrap();
+        writeln!(source, "            try leg.checkShortHistory {{ _ = try context.open{name}AndFill({short}) }}").unwrap();
         writeln!(source, "            let stream = try context.open{name}({})", history(Some("warmup"))).unwrap();
         writeln!(source, "            let filled = try context.open{name}AndFill({})", history(None)).unwrap();
-        writeln!(source, "            return try leg.verify(\n                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,\n                fillValues: {{ values in [{batch}] }}(filled.result.values), comparison: comparison,\n                outputRange: \\.outputRange, value: {{ (value: {value_type}) in [{output}] }}, lastValue: \\.value,\n                peek: {{ stream, index in try stream.peek({ordinary}) }},\n                update: {{ stream, index in try stream.update({ordinary}) }}{rejection}\n            )\n        }}\n    ),").unwrap();
+        writeln!(source, "            return try leg.verify(\n                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,\n                fillValues: {{ values in [{batch}] }}(filled.result.values), comparison: comparison,\n                outputRange: \\.outputRange, value: {{ (value: {value_type}) in [{output}] }}, lastValue: \\.value,\n                peek: {{ stream, index in try stream.peek({ordinary}) }},\n                update: {{ stream, index in try stream.update({ordinary}) }},\n                rejections: [{rejection}]\n            )\n        }}\n    ),").unwrap();
         self.swift_entries.push_str(&source);
     }
 
-    fn c(&mut self, function: &FuncDef, sig: &Signature, unstable: Option<&str>) {
+    fn c(&mut self, function: &FuncDef, sig: &Signature) {
         let name = &function.name;
         let c = &mut self.c_functions;
         writeln!(c, "\nstatic int replay_{name}(int count, double data[6][count], int extra, int unstable, char **options)").unwrap();
         writeln!(c, "{{").unwrap();
-        if let Some(unstable) = unstable {
-            writeln!(c, "    CHECK(TA_SetUnstablePeriod({unstable}, (unsigned int)unstable));").unwrap();
-        } else {
-            writeln!(c, "    (void)unstable;").unwrap();
-        }
+        // A stream fixture pins every ID, so composed and dispatch functions
+        // see the same stabilization in their transitive child calculations.
+        c.push_str("    CHECK(TA_SetUnstablePeriod(TA_FUNC_UNST_ALL, (unsigned int)unstable));\n");
         let real_count = function.inputs.iter().filter(|input| input.price.is_none()).count();
         let mut real_index = 0;
         for input in &function.inputs {

@@ -85,14 +85,14 @@
 +    return TA_TEST_PASS;
 +}
 +
-@@ -2510,0 +2589 @@
+@@ -2509,0 +2588,6 @@
++}
 +
-@@ -2511,0 +2591,4 @@
++
 +static int exact_name_match(const char *name, const char *filter)
 +{
 +    return strcmp(name, filter) == 0;
-+}
-@@ -2512,0 +2596,8 @@
+@@ -2511,0 +2596,7 @@
 +static int codegen_filter_matches(const ForEachFuncContext *ctx, const char *name)
 +{
 +    /* A Swift slice request such as EMA must not select DEMA or ZLEMA. */
@@ -100,7 +100,6 @@
 +        return filterMatches(ctx->functionFilter, name, exact_name_match);
 +    return filterMatchesName(ctx->functionFilter, name);
 +}
-+
 @@ -2522 +2613 @@
 -    if( !filterMatchesName(ctx->functionFilter, funcInfo->name) )
 +    if( !codegen_filter_matches(ctx, funcInfo->name) )
@@ -129,42 +128,187 @@
 @@ -3786 +3889 @@
 -    if( !filterMatchesName(ctx->functionFilter, funcInfo->name) ) return;
 +    if( !codegen_filter_matches(ctx, funcInfo->name) ) return;
-@@ -5021 +5124 @@
+@@ -3907 +4010,3 @@
+-                           "but the server has no stream for it\n", funcInfo->name);
++                           "but the server did not return a stream verdict\n"
++                           "  request:  %s\n  response: %s\n",
++                           funcInfo->name, ctx->requestBuf, ctx->responseBuf);
+@@ -5021 +5126 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5033 +5136 @@
+@@ -5033 +5138 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5044 +5147 @@
+@@ -5044 +5149 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5056 +5159 @@
+@@ -5056 +5161 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5069 +5172 @@
+@@ -5069 +5174 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5451,0 +5555,11 @@
+@@ -5451,0 +5557,11 @@
 +
 +    if( strcmp(lang->name, "swift") == 0 )
 +    {
-+        if( ctx.passed == 0 || ctx.streamLegs == 0 )
++        if( ctx.passed == 0 || ctx.streamLegs == 0 || ctx.skipped || ctx.streamFunctions != ctx.passed )
 +        {
-+            printf("Swift must compare both batch and streaming results.\n");
++            printf("Swift catalog coverage: %d batch, %d streaming, %d skipped.\n", ctx.passed, ctx.streamFunctions, ctx.skipped);
 +            return TA_CODEGEN_STREAM_MISMATCH;
 +        }
 +        printf("  Swift streaming: %d replay legs; %lld bars peeked\n",
 +               ctx.streamLegs, ctx.streamPeekProbes);
 +    }
-@@ -10119,0 +10234,3 @@
-+        /* Swift is opt-in while it ships a partial catalog. */
+@@ -8204 +8320 @@
+-    double tol = ( sv->tolTranscendental &&
++    double scalarTol = ( sv->tolTranscendental &&
+@@ -8207,3 +8323,3 @@
+-                 ? CODEGEN_TRANSCENDENTAL_TOL
+-                 : codegen_call_needs_vmath_tol(sv->name, funcInfo->name)
+-                 ? CODEGEN_TOL_VMATH : 0.0;
++                 ? CODEGEN_TRANSCENDENTAL_TOL : 0.0;
++    double batchTol = codegen_call_needs_vmath_tol(sv->name, funcInfo->name)
++                    ? CODEGEN_TOL_VMATH : scalarTol;
+@@ -8237,2 +8353,2 @@
+-            if( tol == CODEGEN_TOL_VMATH ) ctx->l3VmathCases++;
+-            if( xlang_tier_data_diff(funcInfo, &g->batchR, &r->batchR, tol, &benignHere) )
++            if( batchTol == CODEGEN_TOL_VMATH ) ctx->l3VmathCases++;
++            if( xlang_tier_data_diff(funcInfo, &g->batchR, &r->batchR, batchTol, &benignHere) )
+@@ -8305,2 +8421 @@
+-            if( tol == CODEGEN_TOL_VMATH ) ctx->l3VmathCases++;
+-            if( xlang_tier_data_diff(funcInfo, &g->oafR, &r->oafR, tol, &benignHere) )
++            if( xlang_tier_data_diff(funcInfo, &g->oafR, &r->oafR, scalarTol, &benignHere) )
+@@ -9234 +9349 @@
+-                        if( tolPath && xlang_illcond(funcInfo->name, shape) )
++                        if( tolPath && strcmp(sv->name, "swift") != 0 && xlang_illcond(funcInfo->name, shape) )
+@@ -9349,0 +9465 @@
++        {"swift",  "Swift", argv_swift,  0, 0, 0, {0}, 0, 0, 0, 0},
+@@ -9391 +9507,2 @@
+-        if( languageFilter && !language_matches_filter(languageFilter, sv->name) )
++        if( (languageFilter && !language_matches_filter(languageFilter, sv->name))
++            || (!languageFilter && strcmp(sv->name, "swift") == 0) )
+@@ -9409 +9526 @@
+-               "(valid: rust, java, csharp; C is the in-process golden).\n",
++               "(valid: swift, rust, java, csharp; C is the in-process golden).\n",
+@@ -9482 +9599 @@
+-        printf("  (%lld tolerance-lane call(s) across Java+C# compared at the "
++        printf("  (%lld tolerance-lane call(s) compared at the "
+@@ -9655 +9772 @@
+-               "library: BIT-IDENTICAL (zero tolerance), Java+C# transcendentals "
++               "library: BIT-IDENTICAL (zero tolerance), designated transcendentals "
+@@ -10119,0 +10237,3 @@
++        /* The Swift server is built by the independent package. */
 +        if( strcmp(ALL_LANGUAGES[i].name, "swift") == 0 && languageFilter == NULL )
 +            continue;
-@@ -10336 +10453,3 @@
+@@ -10336 +10456,3 @@
 -                if( g_codegenCompared[li] > 0 && g_slackCalls[li] == 0 )
 +                /* Swift returns owned results and has no caller-provided buffers. */
 +                if( strcmp(ALL_LANGUAGES[li].name, "swift") != 0
 +                    && g_codegenCompared[li] > 0 && g_slackCalls[li] == 0 )
-@@ -10466 +10585 @@
+@@ -10466 +10588 @@
 -                   "Rust has no single-precision surface)\n", langsTested);
 +                   "no tested language has a single-precision surface)\n", langsTested);
+--- a/src/tools/ta_regtest/ta_regtest.c
++++ b/src/tools/ta_regtest/ta_regtest.c
+@@ -607,0 +608 @@
++         const char *const svArgvSwift[]  = {"./ta_codegen_serve_swift", NULL};
+@@ -618,0 +620 @@
++            { "swift",  svArgvSwift },
+@@ -622,0 +625,3 @@
++            if( strcmp(svServers[svIdx].lang, "swift") == 0 &&
++                (codegenLanguageFilter == NULL || functionFilter != NULL) )
++               continue;
+@@ -628,0 +634,5 @@
++            }
++            else if( strcmp(svServers[svIdx].lang, "swift") == 0 )
++            {
++               printf("Swift server unavailable for hand-written test verification.\n");
++               return TA_ABSTRACT_SERVER_ERROR;
+@@ -658,0 +669,8 @@
++         }
++         if( codegenLanguageFilter && !functionFilter &&
++             svLanguageEnabled(codegenLanguageFilter, "swift") )
++         {
++            int compared = server_verify_comparisons();
++            printf("Hand-written C assertions via Swift server: %d comparisons.\n", compared);
++            if( retValue == TA_TEST_PASS && compared == 0 )
++               retValue = TA_SV_OUTPUT_MISMATCH;
+--- a/src/tools/ta_regtest/server_verify.h
++++ b/src/tools/ta_regtest/server_verify.h
+@@ -8 +8 @@
+-#define SV_MAX_PIPES 4
++#define SV_MAX_PIPES 5
+@@ -35,0 +36 @@
++int server_verify_requires_finite_input(void);
+--- a/src/tools/ta_regtest/server_verify.c
++++ b/src/tools/ta_regtest/server_verify.c
+@@ -331,0 +332,7 @@
++int server_verify_requires_finite_input(void)
++{
++    for( int p = 0; p < g_nbPipes; ++p )
++        if( g_pipeLang[p] && strcmp(g_pipeLang[p], "swift") == 0 ) return 1;
++    return 0;
++}
++
+@@ -489 +496 @@
+-    return !(lang && strcmp(lang, "rust") == 0);
++    return !(lang && (strcmp(lang, "rust") == 0 || strcmp(lang, "swift") == 0));
+@@ -505 +512 @@
+-                         int wantHash)
++                         int wantHash, int *inputCount)
+@@ -590,0 +598,2 @@
++    if( inputCount ) *inputCount = inputIdx;
++
+@@ -808 +817 @@
+-        int vmath = bitwise && codegen_call_needs_vmath_tol(lang, funcName);
++        int vmath = !g_svFloat && codegen_call_needs_vmath_tol(lang, funcName);
+@@ -828,0 +838 @@
++        int inputCount = 0;
+@@ -830 +840 @@
+-                                   inputs, optParams, nbOptParams, bitwise);
++                                   inputs, optParams, nbOptParams, bitwise, &inputCount);
+@@ -856,0 +867,20 @@
++        }
++
++        /* Swift validates complete input arrays. Compare their rejection
++         * separately from C's output for a tape containing a non-finite bar. */
++        if( lang && strcmp(lang, "swift") == 0 )
++        {
++            int nonfinite = 0;
++            for( int input = 0; input < inputCount && !nonfinite; ++input )
++                for( int bar = 0; bar < nbBars && !nonfinite; ++bar )
++                    nonfinite = !isfinite(inputs[input][bar]);
++            if( nonfinite )
++            {
++                if( sv_ride_flag(g_respBuf, "\"retCode\":") != TA_BAD_PARAM )
++                {
++                    printf("  SV FAIL [%s] (Swift): expected invalid input: %.160s\n", funcName, g_respBuf);
++                    return TA_SV_RETCODE_MISMATCH;
++                }
++                ++g_comparisons;
++                continue;
++            }
+@@ -996 +1026 @@
+-                                   inputs, optParams, nbOptParams, /*wantHash=*/1);
++                                   inputs, optParams, nbOptParams, /*wantHash=*/1, NULL);
+--- a/src/tools/ta_regtest/ta_test_func/test_ibs.c
++++ b/src/tools/ta_regtest/ta_test_func/test_ibs.c
+@@ -378,0 +379,12 @@
++   {
++      if( server_verify_requires_finite_input() )
++      {
++         /* Compare the shared finite prefix as well as the full tape, which
++          * Swift rejects at its public array boundaries. */
++         int n = NB_IBS_HAND - 1;
++         ErrorNumber e = server_verify( "IBS", 0, n - 1, (unsigned int)n,
++                               rc, begIdx, n,
++                               (const TA_Real*[]){ high, low, close, NULL },
++                               NULL, 0, (const TA_Real*[]){ out, NULL }, NULL );
++         if( e != TA_TEST_PASS ) return e;
++      }
+@@ -382,2 +394,2 @@
+-                            NULL, 0,
+-                            (const TA_Real*[]){ out, NULL }, NULL );
++                            NULL, 0, (const TA_Real*[]){ out, NULL }, NULL );
++   }

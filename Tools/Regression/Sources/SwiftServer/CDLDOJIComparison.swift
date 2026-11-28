@@ -1,31 +1,5 @@
 import TALib
 
-func batchCDLDOJI(_ params: Parameters) throws -> [String: Any] {
-    let context = try params.calculationContext()
-    let start = try require(params.startIdx)
-    let end = try require(params.endIdx)
-    let inputs: [String: NumericSeries] = try [
-        "inOpen": .real(require(params.inOpen).values),
-        "inHigh": .real(require(params.inHigh).values),
-        "inLow": .real(require(params.inLow).values),
-        "inClose": .real(require(params.inClose).values),
-    ]
-    do {
-        guard start >= 0 else { throw CalculationError.invalidStartIndex(start) }
-        guard end >= start else { throw CalculationError.invalidEndIndex(end) }
-        let clock = ContinuousClock()
-        let began = clock.now
-        let result = try context.calculate("CDLDOJI", inputs: inputs, range: start...end)
-        let elapsed = (clock.now - began).components
-        let nanoseconds = elapsed.seconds * 1_000_000_000 + elapsed.attoseconds / 1_000_000_000
-        guard case let .integer(values) = result.values["outInteger"] else { throw ServerError.malformed }
-        return ["retCode": 0, "outBegIdx": result.outputOffset ?? 0,
-                "outNBElement": values.count, "outInteger": values, "timing_ns": nanoseconds]
-    } catch let error as CalculationError {
-        return ["retCode": retCode(error), "outBegIdx": 0, "outNBElement": 0, "outInteger": [Int]()]
-    }
-}
-
 func verifyCDLDOJI(_ params: Parameters) throws -> [String: Any] {
     let count = try require(params.gen_n)
     let corpus = try params.corpusArguments()
