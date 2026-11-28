@@ -155,3 +155,36 @@ import Testing
         try context.ichimokuDisplayShift(outputIndex: 4)
     }
 }
+
+@Test func bollingerStreamSeedsDeviationAtTheLaterMovingAverageOutput() throws {
+    let context = CalculationContext()
+    let prices = (0..<70).map { 20 + Double(($0 * 17) % 29) / 4 }
+    let batch = try context.bbands(prices, period: 5, nbDevUp: 2.5, nbDevDn: 1.5, maType: .dema)
+    let filled = try context.openBBANDSAndFill(
+        history: prices, period: 5, nbDevUp: 2.5, nbDevDn: 1.5, maType: .dema
+    )
+    #expect(batch.outputOffset == 8)
+    #expect(filled.result == batch)
+}
+
+@Test func keltnerChannelsSeedEachChildAtItsOwnLookback() throws {
+    let high = Array(upstreamDailyHigh.prefix(100))
+    let low = Array(upstreamDailyLow.prefix(100))
+    let close = Array(upstreamDailyClose.prefix(100))
+    let range = 35...45
+    // Unequal settings from the pinned KC composition assertion.
+    for (emaBars, atrBars) in [(0, 30), (30, 0)] {
+        let context = try CalculationContext(stabilization: [
+            .ema: Stabilization(bars: emaBars), .atr: Stabilization(bars: atrBars),
+        ])
+        let typical = try context.typprice(high: high, low: low, close: close).values
+        let middle = try context.ema(typical, period: 5, range: range)
+        let atr = try context.atr(high: high, low: low, close: close, period: 3, range: range)
+        let channel = try context.kc(high: high, low: low, close: close, period: 5, atrPeriod: 3, range: range)
+
+        #expect(channel.outputOffset == 35)
+        #expect(channel.values.realMiddleBand == middle.values)
+        #expect(channel.values.realUpperBand == zip(middle.values, atr.values).map { $0 + $1 * 2 })
+        #expect(channel.values.realLowerBand == zip(middle.values, atr.values).map { $0 - $1 * 2 })
+    }
+}
