@@ -48,8 +48,11 @@ impl Registration {
             crate::swift_lookback::unstable_member(id.strip_prefix("TA_FUNC_UNST_").unwrap()),
         ));
         let mut source = format!("    {name:?}: StreamBinding(\n{unstable}        comparison: .{lane},\n        lookback: {{ context, fields in\n");
-        let options = joined(sig.options.iter().map(|opt| format!(
-            "{}: try fields.{}({:?}, default: {})", opt.label, opt.kind, opt.name, opt.default)));
+        let read_option = |opt: &crate::swift_api::OptionParameter| {
+            let accessor = if opt.default_case.is_some() { "movingAverageType" } else { opt.kind };
+            format!("try fields.{accessor}({:?}, default: {})", opt.name, opt.default)
+        };
+        let options = joined(sig.options.iter().map(|opt| format!("{}: {}", opt.label, read_option(opt))));
         let check = if sig.options.is_empty() { "" } else { "try " };
         writeln!(source, "            {check}context.{method}Lookback({options})\n        }},").unwrap();
         writeln!(source, "        replay: {{ context, fields, leg, comparison in").unwrap();
@@ -57,11 +60,11 @@ impl Registration {
             writeln!(source, "            let {} = try leg.inputs[{index}].{}Values()", input.name, input.kind).unwrap();
         }
         for opt in &sig.options {
-            writeln!(source, "            let {} = try fields.{}({:?}, default: {})", opt.name, opt.kind, opt.name, opt.default).unwrap();
+            writeln!(source, "            let {} = {}", opt.name, read_option(opt)).unwrap();
         }
         let options = sig.options.iter().map(|option| argument(&option.label, &option.name));
         let history = |limit: bool| joined(sig.inputs.iter().map(|input| {
-            let label = if input.label == "_" && sig.inputs.len() == 1 { "history" } else { &input.label };
+            let label = if input.label == "_" && (sig.inputs.len() == 1 || name == "MAVP") { "history" } else { &input.label };
             let value = if limit { format!("Array({}.prefix(leg.warmup))", input.name) } else { input.name.clone() };
             argument(label, &value)
         }).chain(options.clone()));

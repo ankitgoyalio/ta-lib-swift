@@ -35,6 +35,14 @@ struct WireFields: Decodable {
         return value == Int(Int32.min) ? fallback : value ?? fallback
     }
 
+    func movingAverageType(_ name: String, default fallback: Int) throws -> MovingAverageType {
+        let rawValue = try integer(name, default: fallback)
+        guard let value = MovingAverageType(rawValue: rawValue) else {
+            throw CalculationError.invalidParameter(name: name)
+        }
+        return value
+    }
+
     func real(_ name: String, default fallback: Double) throws -> Double {
         let value = try fields.decodeIfPresent(Double.self, forKey: Field(stringValue: name))
         return value == -4e37 ? fallback : value ?? fallback

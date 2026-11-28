@@ -15,9 +15,15 @@ public enum ParameterValue: Equatable, Sendable {
     case integer(Int)
 }
 
+public struct IntegerParameterChoice: Equatable, Sendable {
+    public let value: Int
+    public let name: String
+}
+
 public enum ParameterBounds: Equatable, Sendable {
     case real(ClosedRange<Double>)
     case integer(ClosedRange<Int>)
+    case integerList([IntegerParameterChoice])
 }
 
 public struct SeriesMetadata: Equatable, Sendable {

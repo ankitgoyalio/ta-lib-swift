@@ -30,19 +30,24 @@ pub fn emit(plan: &DualModePlan<'_>, arms: &str) -> Result<String, String> {
     let arrays = joined(function.inputs.iter().map(|input| format!("{}: [Double]", input.name)));
     let at_index = joined(function.inputs.iter().map(|input| format!("{}: {}[index]", input.name, input.name)));
     let args = joined(function.inputs.iter().map(|input| format!("{}: {}", input.name, input.name)));
+    let tape_backed = matches!(name.as_str(), "HMA" | "TRIMA");
+    let (protocol_name, history_parameter, history_argument, tape_parameter, tape_argument) = if tape_backed {
+        ("TapeBackedAverage", ", sharesPrices: Bool = false", ", sharesPrices: sharesPrices",
+         ", tape: RollingWindow<Double>?", ", tape: tape")
+    } else { ("Sendable", "", "", "", "") };
     Ok(format!(r#"
 {arms}
-struct {name}Kernel: Sendable {{
+struct {name}Kernel: {protocol_name} {{
     private let lookback: Int
     private var modeA: {name}ModeA?
     private var modeB: {name}ModeB?
 
-    init(context: CalculationContext{options}) {{
+    init(context: CalculationContext{options}{history_parameter}) {{
         lookback = context.resolved{name}Lookback({positional_args})
         if {predicate} {{
-            modeA = {name}ModeA(context: context{option_args})
+            modeA = {name}ModeA(context: context{option_args}{history_argument})
         }} else {{
-            modeB = {name}ModeB(context: context{option_args})
+            modeB = {name}ModeB(context: context{option_args}{history_argument})
         }}
     }}
 
@@ -61,17 +66,17 @@ struct {name}Kernel: Sendable {{
         return result
     }}
 
-    func peek({scalars}, index: Int) -> Double {{
-        if let modeA {{ return modeA.peek({args}, index: index) }}
-        return modeB!.peek({args}, index: index)
+    func peek({scalars}, index: Int{tape_parameter}) -> Double {{
+        if let modeA {{ return modeA.peek({args}, index: index{tape_argument}) }}
+        return modeB!.peek({args}, index: index{tape_argument})
     }}
 
-    mutating func update({scalars}, index: Int) -> Double? {{
+    mutating func update({scalars}, index: Int{tape_parameter}) -> Double? {{
         let value: Double?
         if modeA != nil {{
-            value = modeA!.update({args}, index: index)
+            value = modeA!.update({args}, index: index{tape_argument})
         }} else {{
-            value = modeB!.update({args}, index: index)
+            value = modeB!.update({args}, index: index{tape_argument})
         }}
         return index >= lookback ? value : nil
     }}

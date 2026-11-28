@@ -24,6 +24,7 @@ pub struct OptionParameter {
     pub ty: &'static str,
     pub default: String,
     pub bounds: String,
+    pub default_case: Option<String>,
 }
 
 pub struct Signature {
@@ -37,6 +38,17 @@ pub fn lower_first(name: &str) -> String {
     chars.next().map_or_else(String::new, |first| first.to_ascii_lowercase().to_string() + chars.as_str())
 }
 
+impl OptionParameter {
+    fn typed_default(&self) -> &str {
+        self.default_case.as_deref().unwrap_or(&self.default)
+    }
+
+    fn resolved_arg(&self) -> String {
+        self.default_case.as_ref().map_or_else(|| self.name.clone(), |default|
+            format!("{}.resolvingDefault(as: {default})", self.name))
+    }
+}
+
 impl Signature {
     pub fn new(row: &FuncRow) -> Result<Self, String> {
         let mut inputs = Vec::new();
@@ -44,28 +56,40 @@ impl Signature {
             match input.kind {
                 InputKind::Price => inputs.extend(input.signature_components.iter().map(|component|
                     Series::new(component.input_name(), component.token().into(), false))),
-                _ => inputs.push(Series::new(&input.param_name, "_".into(), input.kind == InputKind::Integer)),
+                _ => {
+                    let label = if input.param_name == "inPeriods" { "periods" } else { "_" };
+                    inputs.push(Series::new(&input.param_name, label.into(), input.kind == InputKind::Integer));
+                },
             }
         }
         let outputs = row.outputs.iter().map(|output| {
             let name = output.param_name.strip_prefix("out").unwrap_or(&output.param_name);
             let name = name.strip_prefix(&row.name).filter(|name| !name.is_empty()).unwrap_or(name);
-            Series::new(&output.param_name, lower_first(name), output.kind == OutputKind::Integer)
+            let label = if name.bytes().all(|byte| byte.is_ascii_uppercase()) { name.to_lowercase() } else { lower_first(name) };
+            Series::new(&output.param_name, label, output.kind == OutputKind::Integer)
         }).collect();
         let mut options = Vec::new();
         for option in &row.opt_inputs {
-            let (kind, ty, default, bounds) = match option.domain {
+            let (kind, ty, default, bounds, default_case) = match &option.domain {
                 OptDomain::IntegerRange { min, max, default, .. } =>
-                    ("integer", "Int", default.to_string(), format!("{min}...{max}")),
+                    ("integer", "Int", default.to_string(), format!("integer({min}...{max})"), None),
                 OptDomain::RealRange { min, max, default, .. } =>
-                    ("real", "Double", format!("{default:?}"), format!("{min:?}...{max:?}")),
+                    ("real", "Double", format!("{default:?}"), format!("real({min:?}...{max:?})"), None),
+                OptDomain::IntegerList { values, default } if option.param_name.ends_with("MAType") => {
+                    let default_name = &values.iter().find(|(value, _)| value == default)
+                        .ok_or("missing default MA type")?.1;
+                    let choices = joined(values.iter().map(|(value, name)|
+                        format!("IntegerParameterChoice(value: {value}, name: {name:?})")));
+                    ("integer", "MovingAverageType", default.to_string(),
+                        format!("integerList([{choices}])"), Some(format!(".{}", default_name.to_lowercase())))
+                },
                 _ => return Err(format!("unsupported parameter domain for {}", option.param_name)),
             };
             let suffix = option.param_name.strip_prefix("optIn").unwrap_or(&option.param_name);
-            let label = if suffix == "TimePeriod" { "period".into() } else { lower_first(suffix) };
+            let label = if suffix == "TimePeriod" { "period".into() } else if suffix == "MAType" { "maType".into() } else if suffix == "CMOPeriod" { "cmoPeriod".into() } else { lower_first(suffix) };
             options.push(OptionParameter {
                 name: option.param_name.clone(), label, display_name: option.display_name.clone(),
-                kind, ty, default, bounds,
+                kind, ty, default, bounds, default_case,
             });
         }
         Ok(Self { inputs, outputs, options })
@@ -113,13 +137,13 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     }
 
     let options = joined(sig.options.iter().map(|p|
-        format!("{} {}: {} = {}", p.label, p.name, p.ty, p.default)));
+        format!("{} {}: {} = {}", p.label, p.name, p.ty, p.typed_default())));
     let public_options = list(sig.options.iter().map(|p|
-        format!("{} {}: {} = {}", p.label, p.name, p.ty, p.default)));
+        format!("{} {}: {} = {}", p.label, p.name, p.ty, p.typed_default())));
     let options_call = joined(sig.options.iter().map(|p| format!("{}: {}", p.label, p.name)));
     let kernel_options = list(sig.options.iter().map(|p| format!("{}: {}", p.name, p.name)));
     let signature_inputs = |history: bool| list(sig.inputs.iter().map(|input| {
-        let label = if history && input.label == "_" && sig.inputs.len() == 1 {
+        let label = if history && input.label == "_" && (sig.inputs.len() == 1 || name == "MAVP") {
             "history"
         } else { &input.label };
         format!("{label} {}: [{}]", input.name, input.ty)
@@ -127,7 +151,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     let scalar_inputs = joined(sig.inputs.iter().map(|input| format!(
         "{} {}: {}", input.label, input.name, input.ty)));
     let history_call = list(sig.inputs.iter().map(|input| {
-        let label = if input.label == "_" && sig.inputs.len() == 1 { "history" } else { &input.label };
+        let label = if input.label == "_" && (sig.inputs.len() == 1 || name == "MAVP") { "history" } else { &input.label };
         argument(label, &input.name)
     }));
     let batch_input_call = list(sig.inputs.iter().map(|i| argument(&i.label, &i.name)));
@@ -138,6 +162,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     let throws = if options.is_empty() { "" } else { " throws" };
     let check = if options.is_empty() { "" } else { "try " };
     let lookback = match function.lookback.as_ref() {
+        _ if name == "MA" => "        MAKernel.lookback(context: self, optInTimePeriod: optInTimePeriod, optInMAType: optInMAType)\n".into(),
         Some(LookbackExpr::Code(body)) => crate::swift_lookback::body(body, "        ", helpers)?,
         _ => return Err("unsupported Lookback declaration".into()),
     };
@@ -147,10 +172,16 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
 
     writeln!(source, "extension CalculationContext {{\n    public func {method}Lookback({options}){throws} -> Int {{").unwrap();
     for p in &sig.options {
-        writeln!(source, "        _ = try Validation.{}({}, named: {:?}, in: {})", p.kind, p.name, p.name, p.bounds).unwrap();
+        if p.default_case.is_none() {
+            let bounds = p.bounds.strip_prefix(p.kind).unwrap().trim_start_matches('(').trim_end_matches(')');
+            writeln!(source, "        _ = try Validation.{}({}, named: {:?}, in: {})", p.kind, p.name, p.name, bounds).unwrap();
+        }
     }
     let resolved_lookback = format!("resolved{name}Lookback");
-    let positional = joined(sig.options.iter().map(|p| p.name.clone()));
+    if name == "MAVP" {
+        source.push_str("        guard optInMinPeriod <= optInMaxPeriod else {\n            throw CalculationError.invalidParameter(name: \"optInMinPeriod\")\n        }\n");
+    }
+    let positional = joined(sig.options.iter().map(OptionParameter::resolved_arg));
     let resolved_parameters = joined(sig.options.iter().map(|p| format!("_ {}: {}", p.name, p.ty)));
     writeln!(source, "        return {resolved_lookback}({positional})\n    }}\n").unwrap();
     writeln!(source, "    func {resolved_lookback}({resolved_parameters}) -> Int {{\n{lookback}    }}\n").unwrap();
@@ -215,8 +246,8 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
             } else {
                 writeln!(source, "            parameters: [").unwrap();
                 for p in &sig.options {
-                    writeln!(source, "                ParameterMetadata(name: {:?}, displayName: {:?}, defaultValue: .{}({}), bounds: .{}({})),",
-                        p.name, p.display_name, p.kind, p.default, p.kind, p.bounds).unwrap();
+                    writeln!(source, "                ParameterMetadata(name: {:?}, displayName: {:?}, defaultValue: .{}({}), bounds: .{}),",
+                        p.name, p.display_name, p.kind, p.default, p.bounds).unwrap();
                 }
                 writeln!(source, "            ],").unwrap();
             }
@@ -227,7 +258,11 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
         writeln!(source, "        guard case let .{}({}) = inputs[{:?}] else {{\n            throw CalculationError.invalidInput(name: {:?})\n        }}", i.kind, i.name, i.name, i.name).unwrap();
     }
     for p in &sig.options {
-        writeln!(source, "        guard case let .{}({}) = parameters[{:?}] ?? .{}({}) else {{\n            throw CalculationError.invalidParameter(name: {:?})\n        }}", p.kind, p.name, p.name, p.kind, p.default, p.name).unwrap();
+        let field = if p.default_case.is_some() { format!("{}Raw", p.name) } else { p.name.clone() };
+        writeln!(source, "        guard case let .{}({}) = parameters[{:?}] ?? .{}({}) else {{\n            throw CalculationError.invalidParameter(name: {:?})\n        }}", p.kind, field, p.name, p.kind, p.default, p.name).unwrap();
+        if p.default_case.is_some() {
+            writeln!(source, "        guard let {} = MovingAverageType(rawValue: {field}) else {{\n            throw CalculationError.invalidParameter(name: {:?})\n        }}", p.name, p.name).unwrap();
+        }
     }
     let outputs = joined(sig.outputs.iter().map(|o| {
         let accessor = if sig.outputs.len() == 1 { String::new() } else { format!(".{}", o.label) };
@@ -243,7 +278,7 @@ pub fn argument(label: &str, value: &str) -> String {
 
 pub fn identifier(name: &str) -> String {
     match name {
-        "var" => format!("`{name}`"),
+        "var" | "default" => format!("`{name}`"),
         _ => name.into(),
     }
 }

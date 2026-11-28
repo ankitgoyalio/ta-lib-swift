@@ -1,0 +1,175 @@
+
+// The Hilbert transform keeps separate odd and even histories and uses the
+// absolute input index to select a parity, even in an explicitly ranged batch.
+private struct MAMAHilbertFilter: Sendable {
+    private var slot0 = 0.0
+    private var slot1 = 0.0
+    private var slot2 = 0.0
+    private var previous = 0.0
+    private var previousInput = 0.0
+
+    mutating func update(_ input: Double, slot: Int, scale: Double) -> Double {
+        let weighted = 0.0962 * input
+        let outgoing: Double
+        switch slot {
+        case 0: outgoing = slot0; slot0 = weighted
+        case 1: outgoing = slot1; slot1 = weighted
+        default: outgoing = slot2; slot2 = weighted
+        }
+        var result = -outgoing + weighted
+        result -= previous
+        previous = 0.5769 * previousInput
+        result += previous
+        previousInput = input
+        return result * scale
+    }
+}
+
+private struct MAMAHilbertPhase: Sendable {
+    private var detrender = MAMAHilbertFilter()
+    private var quadrature = MAMAHilbertFilter()
+    private var shiftedInPhase = MAMAHilbertFilter()
+    private var shiftedQuadrature = MAMAHilbertFilter()
+
+    mutating func update(
+        _ price: Double, delayed: Double, slot: Int, scale: Double
+    ) -> (detrend: Double, q1: Double, ji: Double, jq: Double) {
+        let detrend = detrender.update(price, slot: slot, scale: scale)
+        let q1 = quadrature.update(detrend, slot: slot, scale: scale)
+        let ji = shiftedInPhase.update(delayed, slot: slot, scale: scale)
+        let jq = shiftedQuadrature.update(q1, slot: slot, scale: scale)
+        return (detrend, q1, ji, jq)
+    }
+}
+
+struct MAMAKernel: Sendable {
+    private let lookback: Int
+    private let fast: Double
+    private let slow: Double
+    private var age = 0
+    private var price0 = 0.0
+    private var price1 = 0.0
+    private var price2 = 0.0
+    private var outgoing = 0.0
+    private var priceSum = 0.0
+    private var weightedSum = 0.0
+    private var even = MAMAHilbertPhase()
+    private var odd = MAMAHilbertPhase()
+    private var slot = 0
+    private var delay1 = 0.0
+    private var delay2 = 0.0
+    private var delay3 = 0.0
+    private var previousPhase = 0.0
+    private var previousI2 = 0.0
+    private var previousQ2 = 0.0
+    private var real = 0.0
+    private var imaginary = 0.0
+    private var period = 0.0
+    private var mama = 0.0
+    private var fama = 0.0
+
+    init(context: CalculationContext, optInFastLimit: Double, optInSlowLimit: Double) {
+        fast = optInFastLimit
+        slow = optInSlowLimit
+        lookback = context.resolvedMAMALookback(fast, slow)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInFastLimit: Double, optInSlowLimit: Double,
+        range: ClosedRange<Int>
+    ) -> MAMABatchValues {
+        var kernel = Self(context: context, optInFastLimit: optInFastLimit, optInSlowLimit: optInSlowLimit)
+        var mama: [Double] = []
+        var fama: [Double] = []
+        mama.reserveCapacity(range.count)
+        fama.reserveCapacity(range.count)
+        for index in (range.lowerBound - kernel.lookback)...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index) {
+                mama.append(value.mama)
+                fama.append(value.fama)
+            }
+        }
+        return MAMABatchValues(mama: mama, fama: fama)
+    }
+
+    func peek(inReal: Double, index: Int) -> MAMAValue {
+        var candidate = self
+        return candidate.update(inReal: inReal, index: index)!
+    }
+
+    mutating func update(inReal: Double, index: Int) -> MAMAValue? {
+        defer { age += 1 }
+        let smoothed = smoothPrice(inReal)
+        if age < 12 { return nil }
+
+        let scale = 0.54.addingProduct(0.075, period)
+        let phase: (detrend: Double, q1: Double, ji: Double, jq: Double)
+        if index.isMultiple(of: 2) {
+            phase = even.update(smoothed, delayed: delay3, slot: slot, scale: scale)
+            slot = slot == 2 ? 0 : slot + 1
+        } else {
+            phase = odd.update(smoothed, delayed: delay3, slot: slot, scale: scale)
+        }
+
+        let q2 = (0.8 * previousQ2).addingProduct(0.2, phase.q1 + phase.ji)
+        let i2 = (0.8 * previousI2).addingProduct(0.2, delay3 - phase.jq)
+        let radiansToDegrees = 180 / (4 * atan(1.0))
+        let currentPhase = delay3 != 0 ? atan(phase.q1 / delay3) * radiansToDegrees : 0
+        (delay1, delay2, delay3) = (phase.detrend, delay1, delay2)
+        let delta = previousPhase - currentPhase
+        previousPhase = currentPhase
+        let alpha = delta > 1 ? max(fast / delta, slow) : fast
+        mama = (alpha * inReal).addingProduct(1 - alpha, mama)
+        let halfAlpha = alpha * 0.5
+        fama = (halfAlpha * mama).addingProduct(1 - halfAlpha, fama)
+
+        let dot = (q2 * previousQ2).addingProduct(i2, previousI2)
+        real = (0.2 * dot).addingProduct(0.8, real)
+        imaginary = (0.2 * (i2 * previousQ2 - q2 * previousI2)).addingProduct(0.8, imaginary)
+        (previousI2, previousQ2) = (i2, q2)
+        let priorPeriod = period
+        if imaginary != 0, real != 0 {
+            period = 360 / (atan(imaginary / real) * radiansToDegrees)
+        }
+        if period > 1.5 * priorPeriod { period = 1.5 * priorPeriod }
+        if period < 0.67 * priorPeriod { period = 0.67 * priorPeriod }
+        if period < 6 { period = 6 }
+        else if period > 50 { period = 50 }
+        period = (0.8 * priorPeriod).addingProduct(0.2, period)
+        return age >= lookback ? MAMAValue(mama: mama, fama: fama) : nil
+    }
+
+    private mutating func smoothPrice(_ input: Double) -> Double {
+        defer { (price0, price1, price2) = (price1, price2, input) }
+        if age == 0 {
+            priceSum = input
+            weightedSum = input
+        } else if age < 3 {
+            priceSum += input
+            weightedSum += input * Double(age + 1)
+        } else {
+            priceSum += input
+            priceSum -= outgoing
+            weightedSum += input * 4
+            outgoing = price0
+            let result = weightedSum * 0.1
+            weightedSum -= priceSum
+            return result
+        }
+        return 0
+    }
+}
+
+struct MAMAPrimary: MovingAverageKernel {
+    private var kernel: MAMAKernel
+
+    init(context: CalculationContext, optInFastLimit: Double, optInSlowLimit: Double) {
+        kernel = MAMAKernel(context: context, optInFastLimit: optInFastLimit, optInSlowLimit: optInSlowLimit)
+    }
+
+    func peek(inReal: Double, index: Int) -> Double { kernel.peek(inReal: inReal, index: index).mama }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        kernel.update(inReal: inReal, index: index)?.mama
+    }
+}

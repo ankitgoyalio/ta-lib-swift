@@ -1,0 +1,67 @@
+
+// T3 uses its own six EMA stages. Each sums from its first input and
+// uses the original k = 2/(period+1) coefficient.
+struct T3Kernel: MovingAverageKernel {
+    private let period: Int
+    private let lookback: Int
+    private let alpha: Double
+    private let beta: Double
+    private let c1: Double
+    private let c2: Double
+    private let c3: Double
+    private let c4: Double
+    private var stages = Array(repeating: 0.0, count: 6)
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInVFactor: Double) {
+        period = optInTimePeriod
+        lookback = context.resolvedT3Lookback(period, optInVFactor)
+        alpha = 2 / Double(period + 1)
+        beta = 1 - alpha
+        let square = optInVFactor * optInVFactor
+        c1 = -(square * optInVFactor)
+        c2 = 3 * (square - c1)
+        c3 = -6 * square - 3 * (optInVFactor - c1)
+        c4 = (1.0.addingProduct(3, optInVFactor) - c1).addingProduct(3, square)
+    }
+
+    private func mix(_ e3: Double, _ e4: Double, _ e5: Double, _ e6: Double) -> Double {
+        (c2 * e5).addingProduct(c1, e6).addingProduct(c3, e4).addingProduct(c4, e3)
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        if period == 1 { return inReal }
+        var value = inReal
+        var e3 = 0.0
+        var e4 = 0.0
+        var e5 = 0.0
+        for (stage, previous) in stages.enumerated() {
+            value = (alpha * value).addingProduct(beta, previous)
+            switch stage {
+            case 2: e3 = value
+            case 3: e4 = value
+            case 4: e5 = value
+            default: break
+            }
+        }
+        return mix(e3, e4, e5, value)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        if period == 1 { return index >= lookback ? inReal : nil }
+        var value = inReal
+        for stage in stages.indices {
+            let age = index - stage * (period - 1)
+            if age == 0 {
+                stages[stage] = value
+            } else if age < period {
+                stages[stage] += value
+            } else {
+                stages[stage] = (alpha * value).addingProduct(beta, stages[stage])
+            }
+            if age < period - 1 { break }
+            if age == period - 1 { stages[stage] /= Double(period) }
+            value = stages[stage]
+        }
+        return index >= lookback ? mix(stages[2], stages[3], stages[4], stages[5]) : nil
+    }
+}

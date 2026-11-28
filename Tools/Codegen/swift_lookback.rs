@@ -2,7 +2,7 @@
 // the parent kernel. Validation remains in the generated public lookback.
 use ta_codegen_lib::backends::builtins::unstable_level_counts;
 use ta_codegen_lib::helper_registry::{try_inline_expr, HelperRegistry};
-use ta_codegen_lib::ir::{Expr, Statement};
+use ta_codegen_lib::ir::{Expr, Statement, VarType};
 
 pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) -> Result<String, String> {
     let mut source = String::new();
@@ -10,6 +10,13 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
         match statement {
             Statement::Comment(_) => {},
             Statement::Block { body: inner } => source.push_str(&body(inner, indent, helpers)?),
+            Statement::VarDecl { var_type: VarType::Integer | VarType::Index | VarType::Real, name, init: Some(value) } => {
+                source.push_str(&format!("{indent}let {name} = {}\n", expression(value, helpers)?));
+            },
+            Statement::VarDecl { init: None, .. } => {},
+            Statement::Assign { target: Expr::Var(name), value, compound: false } => {
+                source.push_str(&format!("{indent}let {name} = {}\n", expression(value, helpers)?));
+            },
             Statement::Return { value: Some(value) } => {
                 source.push_str(&format!("{indent}return {}\n", expression(value, helpers)?));
             },
@@ -26,6 +33,22 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
         }
     }
     Ok(source)
+}
+
+pub fn enum_expression(value: &Expr) -> Result<String, String> {
+    match value {
+        Expr::Var(name) if name.starts_with("TA_MAType_") || name.starts_with("MAType_") =>
+            Ok(format!(".{}", name.trim_start_matches("TA_").trim_start_matches("MAType_").to_lowercase())),
+        Expr::BinOp(left, op, right) => {
+            let op = match op {
+                ta_codegen_lib::ir::BinOp::Eq => "==",
+                ta_codegen_lib::ir::BinOp::Or => "||",
+                _ => return crate::pointwise::expression(value),
+            };
+            Ok(format!("({} {op} {})", enum_expression(left)?, enum_expression(right)?))
+        },
+        _ => crate::pointwise::expression(value),
+    }
 }
 
 fn expression(value: &Expr, helpers: &HelperRegistry) -> Result<String, String> {
@@ -55,6 +78,8 @@ fn bind_settings(value: &Expr, helpers: &HelperRegistry) -> Result<Expr, String>
             let count8 = expression(count8, helpers)?;
             Expr::Var(format!("resolvedStabilization(for: .{member}, precision4: {count4}, precision8: {count8})"))
         },
+        Expr::Var(name) if name.starts_with("TA_MAType_") || name.starts_with("MAType_") =>
+            Expr::Var(format!(".{}", name.trim_start_matches("TA_").trim_start_matches("MAType_").to_lowercase())),
         Expr::Var(name) => crate::swift_kernel::candle::setting_property(name, "avgPeriod")
             .map_or_else(|| value.clone(), |setting| Expr::Var(format!("candleSettings.{setting}.averagePeriod"))),
         Expr::FuncCall(name, args) if matches!(name.as_str(), "min" | "max") => {

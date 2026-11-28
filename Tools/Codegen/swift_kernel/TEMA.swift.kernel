@@ -1,0 +1,23 @@
+
+// Each inlined EMA seeds only after the previous stage reaches its Lookback.
+struct TEMAKernel: MovingAverageKernel {
+    private let period: Int
+    private let lookback: Int
+    private var cascade: EMACascade
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        let lag = context.resolvedEMALookback(period)
+        lookback = 3 * lag
+        cascade = EMACascade(period: period, lag: lag, triple: true)
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        period == 1 ? inReal : cascade.peek(inReal)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        if period == 1 { return index >= lookback ? inReal : nil }
+        return cascade.update(inReal, index: index)
+    }
+}

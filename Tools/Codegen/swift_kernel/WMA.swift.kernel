@@ -1,0 +1,12 @@
+
+// The sliding totals and scheduled reseed are also used by HMA.
+struct WMAKernel: TapeBackedAverage {
+    private var average: WeightedAverage
+
+    init(context: CalculationContext, optInTimePeriod: Int, sharesPrices: Bool = false) {
+        average = WeightedAverage(period: optInTimePeriod, sharesPrices: sharesPrices)
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double { average.peek(inReal, tape: tape) }
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? { average.update(inReal, tape: tape) }
+}

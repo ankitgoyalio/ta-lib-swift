@@ -1,0 +1,38 @@
+
+// ALMA's C Batch alternate interleaves independent dot products. Each
+// product still sums weights from oldest to newest, as the Stream body does.
+struct ALMAKernel: TapeBackedAverage {
+    private let weights: [Double]
+    private var history: AveragePriceWindow
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInSigma: Double, optInOffset: Double, sharesPrices: Bool = false) {
+        let lookback = optInTimePeriod - 1
+        history = AveragePriceWindow(capacity: lookback, sharesPrices: sharesPrices)
+        weights = Self.normalizedWeights(period: optInTimePeriod, sigma: optInSigma, offset: optInOffset)
+    }
+
+    static func normalizedWeights(period: Int, sigma: Double, offset: Double) -> [Double] {
+        let center = Int(floor(offset * Double(period - 1)))
+        let scale = Double(period) / sigma
+        let width = 2 * scale * scale
+        let unnormalized = (0..<period).map { index in
+            let distance = Double(index - center)
+            return exp(-(distance * distance) / width)
+        }
+        let sum = unnormalized.reduce(0, +)
+        return unnormalized.map { $0 / sum }
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double {
+        if weights.count == 1 { return inReal }
+        var value = 0.0
+        for index in 0..<history.capacity { value += weights[index] * history[index, tape] }
+        return value + weights[history.capacity] * inReal
+    }
+
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? {
+        let result = index >= history.capacity ? peek(inReal: inReal, index: index, tape: tape) : nil
+        history.append(inReal)
+        return result
+    }
+}

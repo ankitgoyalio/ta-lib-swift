@@ -1,0 +1,55 @@
+
+// The CMO warm-up drives the recursion from the first change. Once the
+// window fills, remove its oldest change after taking each output.
+struct VIDYAKernel: TapeBackedAverage {
+    private let period: Int
+    private let lookback: Int
+    private let alpha: Double
+    private var history: AveragePriceWindow
+    private var previous = 0.0
+    private var up = 0.0
+    private var down = 0.0
+    private var flatRun = 0
+    private var average = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInCMOPeriod: Int, sharesPrices: Bool = false) {
+        period = optInTimePeriod
+        lookback = context.resolvedVIDYALookback(period, optInCMOPeriod)
+        alpha = 2 / Double(period + 1)
+        history = AveragePriceWindow(capacity: optInCMOPeriod, sharesPrices: sharesPrices)
+    }
+
+    private func next(_ input: Double, index: Int) -> (up: Double, down: Double, flatRun: Int, value: Double) {
+        let difference = input - previous
+        let rise = (difference + abs(difference)) * 0.5
+        let flat = abs(difference) <= 0 ? min(flatRun + 1, history.capacity) : 0
+        let reset = index > history.capacity && flat == history.capacity
+        let nextUp = reset ? 0 : up + rise
+        let nextDown = reset ? 0 : down + (rise - difference)
+        let sum = nextUp + nextDown
+        let speed = sum > 0 ? alpha * (abs((100 * (nextUp - nextDown)) / sum) / 100) : 0
+        return (nextUp, nextDown, flat, average.addingProduct(input - average, speed))
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double {
+        period == 1 ? inReal : next(inReal, index: index).value
+    }
+
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? {
+        if period == 1 { return index >= lookback ? inReal : nil }
+        if index == 0 {
+            average = inReal
+        } else {
+            (up, down, flatRun, average) = next(inReal, index: index)
+            if index >= history.capacity {
+                let change = history[1, tape] - history[0, tape]
+                let rise = (change + abs(change)) * 0.5
+                up -= rise
+                down -= rise - change
+            }
+        }
+        previous = inReal
+        history.append(inReal)
+        return index >= lookback ? average : nil
+    }
+}

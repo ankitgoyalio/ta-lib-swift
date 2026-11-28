@@ -62,7 +62,7 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
             "EMA" => crate::ema::generate(input, revision),
             "MACD" => crate::macd::generate(input, revision),
             "CDLDOJI" => crate::swift_kernel::cdldoji::emit(input, revision),
-            _ => emit(&resolved, row, &plan, &helpers, root, revision, &by_name)
+            _ => emit(&resolved, row, &plan, &helpers, root, revision, &by_name, &enums["MAType"])
                 .unwrap_or_else(|error| panic!("{name} [{}]: {error}", plan_name(&plan))),
         };
         fs::write(output.join(format!("{name}.swift")), source).unwrap();
@@ -75,7 +75,7 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
 
 fn emit(
     function: &FuncDef, row: &FuncRow, plan: &StreamPlan<'_>, helpers: &HelperRegistry,
-    root: &Path, revision: &str, definitions: &BTreeMap<&str, &FuncDef>,
+    root: &Path, revision: &str, definitions: &BTreeMap<&str, &FuncDef>, ma_type: &ta_codegen_lib::ir::EnumDef,
 ) -> Result<String, String> {
     let name = &function.name;
     let mut source = format!("{HEADER} from TA-Lib {revision}.\n");
@@ -85,10 +85,17 @@ fn emit(
         }
     }
     source.push_str(&format!("// C stream plan: {}\n\nimport Darwin\n\n", plan_name(plan)));
+    if matches!(plan, StreamPlan::Dispatch(_)) {
+        source.push_str(&crate::dispatch::enum_source(ma_type));
+        source.push('\n');
+    }
     source.push_str(&crate::swift_api::emit(function, row, helpers)?);
     let path = root.join("swift_kernel").join(format!("{name}.swift.kernel"));
     if path.is_file() {
         source.push_str(&fs::read_to_string(path).map_err(|error| error.to_string())?);
+        if matches!(name.as_str(), "ALMA" | "DEMA" | "KAMA" | "RMA" | "T3" | "TEMA" | "VIDYA" | "WMA" | "ZLEMA") {
+            source.push_str(&crate::dispatch::replay(function)?);
+        }
     } else if let StreamPlan::Loop(model) = plan {
         let kernel = if function.is_candlestick() {
             crate::swift_kernel::candle_kernel::emit(function, model)?
@@ -100,6 +107,10 @@ fn emit(
         let child = composed.subs.first().ok_or("missing composed child")?.callee.to_uppercase();
         let child = definitions.get(child.as_str()).ok_or("unknown composed child")?;
         source.push_str(&crate::composed::emit(composed, child)?);
+    } else if let StreamPlan::PeriodBank(plan) = plan {
+        source.push_str(crate::period_bank::emit(plan)?);
+    } else if let StreamPlan::Dispatch(plan) = plan {
+        source.push_str(&crate::dispatch::emit(plan, ma_type)?);
     } else if let StreamPlan::DualMode(plan) = plan {
         let path = root.join("swift_kernel").join(format!("{name}.swift.dual"));
         let arms = fs::read_to_string(path).map_err(|error| format!("missing dual-mode arm lowering: {error}"))?;

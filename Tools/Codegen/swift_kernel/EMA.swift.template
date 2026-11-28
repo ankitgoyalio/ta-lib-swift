@@ -3,6 +3,10 @@
 extension CalculationContext {
     public func emaLookback(period: Int = @DEFAULT@) throws -> Int {
         _ = try Validation.integer(period, named: "@PARAMETER@", in: @MIN@...@MAX@)
+        return resolvedEMALookback(period)
+    }
+
+    func resolvedEMALookback(_ period: Int) -> Int {
         let extra: Int
         switch emaStabilization.mode {
         case let .bars(bars): extra = bars

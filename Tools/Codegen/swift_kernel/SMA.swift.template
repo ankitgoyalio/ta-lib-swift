@@ -2,7 +2,12 @@
 
 extension CalculationContext {
     public func smaLookback(period: Int = @DEFAULT@) throws -> Int {
-        try Validation.integer(period, named: "@PARAMETER@", in: @MIN@...@MAX@) - @LAG@
+        _ = try Validation.integer(period, named: "@PARAMETER@", in: @MIN@...@MAX@)
+        return resolvedSMALookback(period)
+    }
+
+    func resolvedSMALookback(_ period: Int) -> Int {
+        period - @LAG@
     }
 
     /// Zero for the unshifted SMA output.

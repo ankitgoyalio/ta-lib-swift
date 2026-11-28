@@ -1,0 +1,63 @@
+
+// The volatility sum follows the reference's remove-then-add order. A fully
+// flat rolling window resets any residual rounding error in the sum.
+struct KAMAKernel: TapeBackedAverage {
+    private let period: Int
+    private let lookback: Int
+    private var history: AveragePriceWindow
+    private var previous = 0.0
+    private var outgoing = 0.0
+    private var volatility = 0.0
+    private var flatRun = 0
+    private var average = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int, sharesPrices: Bool = false) {
+        period = optInTimePeriod
+        lookback = context.resolvedKAMALookback(period)
+        history = AveragePriceWindow(capacity: period, sharesPrices: sharesPrices)
+    }
+
+    private func smooth(_ input: Double, change: Double, volatility: Double, average: Double) -> Double {
+        var efficiency = 1.0
+        if !(volatility <= 0 || volatility <= change) {
+            efficiency = abs(change / volatility)
+            if efficiency > 1 { efficiency = 1 }
+        }
+        let slow = 2.0 / 31
+        let speed = slow.addingProduct(efficiency, 2.0 / 3 - slow)
+        return average.addingProduct(input - average, speed * speed)
+    }
+
+    private func next(_ input: Double, oldest: Double) -> (volatility: Double, flatRun: Int, value: Double) {
+        let change = abs(input - previous)
+        let flat = change <= 0 ? min(flatRun + 1, period) : 0
+        let sum = flat == period ? 0 : (volatility - abs(outgoing - oldest)) + change
+        return (sum, flat, smooth(input, change: input - oldest, volatility: sum, average: average))
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double {
+        period == 1 ? inReal : next(inReal, oldest: history[0, tape]).value
+    }
+
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? {
+        if period == 1 { return index >= lookback ? inReal : nil }
+        if index <= period {
+            if index > 0 {
+                let change = abs(previous - inReal)
+                volatility += change
+                flatRun = change <= 0 ? flatRun + 1 : 0
+            }
+            if index == period {
+                outgoing = history[0, tape]
+                average = smooth(inReal, change: inReal - outgoing, volatility: volatility, average: previous)
+            }
+        } else {
+            let oldest = history[0, tape]
+            (volatility, flatRun, average) = next(inReal, oldest: oldest)
+            outgoing = oldest
+        }
+        previous = inReal
+        history.append(inReal)
+        return index >= lookback ? average : nil
+    }
+}
