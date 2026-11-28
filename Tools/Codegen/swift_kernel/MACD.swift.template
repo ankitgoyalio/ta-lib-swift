@@ -54,7 +54,7 @@ extension CalculationContext {
         try Validation.finite(input, series: "@INPUT@")
         var values = MACDValues<[Double]>()
         guard let range else { return BatchResult(outputOffset: nil, values: values) }
-        let start = max(range.lowerBound, configuration.lookback)
+        let start = Swift.max(range.lowerBound, configuration.lookback)
         guard start <= range.upperBound else { return BatchResult(outputOffset: nil, values: values) }
 
         values.reserveCapacity(range.upperBound - start + 1)

@@ -30,7 +30,7 @@ extension CalculationContext {
         guard let range, range.upperBound >= lookback else {
             return BatchResult(outputOffset: nil, values: [])
         }
-        let start = max(lookback, range.lowerBound)
+        let start = Swift.max(lookback, range.lowerBound)
         let values = CDLDARKCLOUDCOVERKernel.batch(context: self, inOpen: inOpen, inHigh: inHigh, inLow: inLow, inClose: inClose, optInPenetration: optInPenetration, range: start...range.upperBound)
         return BatchResult(outputOffset: start, values: values)
     }

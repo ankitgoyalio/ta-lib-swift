@@ -19,10 +19,11 @@ impl Registration {
 
     pub fn register(&mut self, function: &FuncDef, row: &FuncRow) {
         let signature = Signature::new(row).unwrap_or_else(|error| panic!("{}: {error}", row.name));
-        let unstable = if row.name == "ADXR" {
-            Some("TA_FUNC_UNST_ADX")
-        } else {
-            row.unst.as_ref().map(|unst| unst.c_name.as_str())
+        let unstable = match row.name.as_str() {
+            "ADXR" => Some("TA_FUNC_UNST_ADX"),
+            "DEMA" | "TEMA" | "ZLEMA" => Some("TA_FUNC_UNST_EMA"),
+            "MA" | "MAVP" => Some("TA_FUNC_UNST_ALL"),
+            _ => row.unst.as_ref().map(|unst| unst.c_name.as_str()),
         };
         self.swift(function, &signature, unstable);
         self.c(function, &signature, unstable);
@@ -43,10 +44,15 @@ impl Registration {
         let name = &function.name;
         let method = name.to_lowercase();
         let lane = if function.flags.iter().any(|flag| flag == "uses_transcendental") { "transcendental" } else { "exact" };
-        let unstable = unstable.map_or_else(String::new, |id| format!(
-            "        unstableFunction: .{},\n",
-            crate::swift_lookback::unstable_member(id.strip_prefix("TA_FUNC_UNST_").unwrap()),
-        ));
+        let unstable = match unstable {
+            Some("TA_FUNC_UNST_ALL") =>
+                "        additionalUnstableFunctions: [.ema, .kama, .mama, .rma, .t3, .vidya],\n".into(),
+            Some(id) => format!(
+                "        unstableFunction: .{},\n",
+                crate::swift_lookback::unstable_member(id.strip_prefix("TA_FUNC_UNST_").unwrap()),
+            ),
+            None => String::new(),
+        };
         let mut source = format!("    {name:?}: StreamBinding(\n{unstable}        comparison: .{lane},\n        lookback: {{ context, fields in\n");
         let read_option = |opt: &crate::swift_api::OptionParameter| {
             let accessor = if opt.default_case.is_some() { "movingAverageType" } else { opt.kind };
@@ -63,12 +69,19 @@ impl Registration {
             writeln!(source, "            let {} = {}", opt.name, read_option(opt)).unwrap();
         }
         let options = sig.options.iter().map(|option| argument(&option.label, &option.name));
-        let history = |limit: bool| joined(sig.inputs.iter().map(|input| {
+        let history = |limit: Option<&str>| joined(sig.inputs.iter().map(|input| {
             let label = if input.label == "_" && (sig.inputs.len() == 1 || name == "MAVP") { "history" } else { &input.label };
-            let value = if limit { format!("Array({}.prefix(leg.warmup))", input.name) } else { input.name.clone() };
+            let value = if let Some(limit) = limit { format!("Array({}.prefix(leg.{limit}))", input.name) } else { input.name.clone() };
             argument(label, &value)
         }).chain(options.clone()));
-        let scalar = joined(sig.inputs.iter().map(|input| argument(&input.label, &format!("{}[index]", input.name))));
+        let scalar = |reject: Option<usize>| joined(sig.inputs.iter().enumerate().map(|(position, input)| {
+            let value = if reject == Some(position) { ".nan".to_string() } else { format!("{}[index]", input.name) };
+            argument(&input.label, &value)
+        }));
+        let ordinary = scalar(None);
+        let rejection = if let Some((position, input)) = sig.inputs.iter().enumerate().find(|(_, input)| input.kind == "real") {
+            format!(",\n                rejection: ({:?}, {{ stream, index in _ = try stream.update({}) }})", input.name, scalar(Some(position)))
+        } else { String::new() };
         let value_type = sig.value_type(name, false);
         let output = joined(sig.outputs.iter().map(|output| {
             let value = if sig.outputs.len() > 1 { format!("value.{}", output.label) } else { "value".into() };
@@ -78,9 +91,10 @@ impl Registration {
             let field = if sig.outputs.len() > 1 { format!("values.{}", output.label) } else { "values".into() };
             format!(".{}({field})", output.kind)
         }));
-        writeln!(source, "            let stream = try context.open{name}({})", history(true)).unwrap();
-        writeln!(source, "            let filled = try context.open{name}AndFill({})", history(false)).unwrap();
-        writeln!(source, "            return try leg.verify(\n                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,\n                fillValues: {{ values in [{batch}] }}(filled.result.values), comparison: comparison,\n                outputRange: \\.outputRange, value: {{ (value: {value_type}) in [{output}] }}, lastValue: \\.value,\n                peek: {{ stream, index in try stream.peek({scalar}) }},\n                update: {{ stream, index in try stream.update({scalar}) }}\n            )\n        }}\n    ),").unwrap();
+        writeln!(source, "            try leg.checkShortHistory {{ _ = try context.open{name}({}) }}", history(Some("offset"))).unwrap();
+        writeln!(source, "            let stream = try context.open{name}({})", history(Some("warmup"))).unwrap();
+        writeln!(source, "            let filled = try context.open{name}AndFill({})", history(None)).unwrap();
+        writeln!(source, "            return try leg.verify(\n                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,\n                fillValues: {{ values in [{batch}] }}(filled.result.values), comparison: comparison,\n                outputRange: \\.outputRange, value: {{ (value: {value_type}) in [{output}] }}, lastValue: \\.value,\n                peek: {{ stream, index in try stream.peek({ordinary}) }},\n                update: {{ stream, index in try stream.update({ordinary}) }}{rejection}\n            )\n        }}\n    ),").unwrap();
         self.swift_entries.push_str(&source);
     }
 
@@ -129,6 +143,9 @@ impl Registration {
         writeln!(c, "    int begin, produced;\n    TA_{name}_Stream *stream, *filled;").unwrap();
         writeln!(c, "    CHECK(TA_{name}_Open(&stream, {arrays}, warmup{option_args}, {}));", result_vars("current")).unwrap();
         writeln!(c, "    CHECK(TA_{name}_OpenAndFill(&filled, {arrays}, count{option_args}, &begin, &produced, {values}));").unwrap();
+        writeln!(c, "    int range_begin, range_count;").unwrap();
+        writeln!(c, "    CHECK(TA_{name}_OutRange(stream, &range_begin, &range_count));\n    REQUIRE(range_begin == lookback && range_count == warmup - lookback);").unwrap();
+        writeln!(c, "    CHECK(TA_{name}_OutRange(filled, &range_begin, &range_count));\n    REQUIRE(range_begin == begin && range_count == produced);").unwrap();
         writeln!(c, "    printf(\"%d %d %d %d\", lookback, begin, produced, warmup);").unwrap();
         print_values(c, sig, "current", "", 1);
         writeln!(c, "    putchar('\\n');\n    for (int i = 0; i < count; ++i) {{").unwrap();

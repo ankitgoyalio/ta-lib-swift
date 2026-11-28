@@ -99,6 +99,8 @@ fn emit(
     } else if let StreamPlan::Loop(model) = plan {
         let kernel = if function.is_candlestick() {
             crate::swift_kernel::candle_kernel::emit(function, model)?
+        } else if let Some(extrema) = crate::extrema::emit(function, row, model) {
+            extrema
         } else {
             crate::pointwise::emit(function, model, helpers)?
         };

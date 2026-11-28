@@ -28,7 +28,7 @@ extension CalculationContext {
         guard let range, range.upperBound >= lookback else {
             return BatchResult(outputOffset: nil, values: [])
         }
-        let start = max(lookback, range.lowerBound)
+        let start = Swift.max(lookback, range.lowerBound)
         let values = BETAKernel.batch(context: self, inReal0: inReal0, inReal1: inReal1, optInTimePeriod: optInTimePeriod, range: start...range.upperBound)
         return BatchResult(outputOffset: start, values: values)
     }

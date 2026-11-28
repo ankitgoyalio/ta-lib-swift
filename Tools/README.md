@@ -100,19 +100,31 @@ entry in its cross-language server table. It compares batch output offsets,
 counts, values and return codes against C. The verifier sends the upstream
 streaming corpus to Swift and compares Open, Update, Peek and OpenAndFill
 through public APIs against a C sidecar using the pinned corpus generator and
-reference stream. Both transports preserve floating-point bits.
+reference stream. Both transports preserve floating-point bits. The public catalog
+metadata is checked separately against the pinned C abstract API for every selected
+function. The driver sends index and integer-option rejection probes using each
+function's own signature.
+
+Same-machine ordinary results, offsets, counts, and integer results are exact.
+The reference's scalar transcendental lane admits absolute error up to
+`1e-9 * max(1, abs(reference))` and compares NaN by kind and infinity by sign.
+On Apple builds with the reference vector math kernels, Batch uses upstream's
+stricter comparison of eight representable doubles for the vector result against
+Swift's scalar libm result. The vector lane requires matching signs for nonzero
+finite values, and the same sign of infinity or a NaN on both sides.
 
 By default the driver compares the full manifest union. For the original
 prototype functions, EMA and MACD check
 fixed and automatic stabilization, range-specific seeding, and insufficient
 warm-up history. The MACD replay compares all three outputs bit for bit.
 CDLDOJI checks integer outputs and offsets at default and custom settings,
-including a zero average period. For the generated candlestick patterns,
-the comparison also runs the pinned predicate cases through Swift with the five
-settings-matrix rows, including exact Batch, Lookback, Open, OpenAndFill, Update
-and Peek checks. The predicate fixture adapter uses Python 3.
-The development adapter skips C buffer capacity, single-precision APIs and
-probes outside the implemented functions. The patch is applied to the build copy.
+including a zero average period. The generated candlestick patterns also run
+the pinned predicate cases with five settings rows and exact Batch, Lookback,
+Open, OpenAndFill, Update and Peek checks. These fixtures use Python 3.
+The development adapter does not use C buffer capacity, single-precision entry
+points, or global configuration mutation. Swift's immutable settings and public
+validation are exercised through its calculation APIs. The patch is applied
+to the build copy.
 
 Run the pinned reference's own C regression suite from its build directory.
 

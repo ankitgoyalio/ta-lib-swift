@@ -15,6 +15,7 @@ mod catalog;
 mod composed;
 mod dual_mode;
 mod dispatch;
+mod extrema;
 mod period_bank;
 mod swift_lookback;
 mod pointwise;

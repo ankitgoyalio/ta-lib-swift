@@ -47,6 +47,8 @@ func dispatch(_ request: Request) throws -> [String: Any] {
             }
         }
         return try lookback(params)
+    case "catalog_metadata":
+        return try verifyCatalogMetadata(require(params.funcName))
     case "candle_scenario_stream":
         return try verifyCandleScenario(request)
     case "fuzz_in_hash":

@@ -15,12 +15,20 @@ struct CandleSettingField: Decodable {
 }
 
 extension Parameters {
-    func calculationContext() throws -> CalculationContext {
-        guard let candleSettings else { return .default }
+    func calculationContext(
+        stabilizationFunction: UnstableFunction? = nil, additionalStabilizationFunctions: [UnstableFunction] = []
+    ) throws -> CalculationContext {
+        var stabilization: [UnstableFunction: Stabilization] = [:]
+        if let unstablePeriod {
+            let value = try wireStabilization(unstablePeriod)
+            if let stabilizationFunction { stabilization[stabilizationFunction] = value }
+            for function in additionalStabilizationFunctions { stabilization[function] = value }
+        }
+        guard let candleSettings else { return CalculationContext(stabilization: stabilization) }
         let settings = candleSettings.map(\.setting)
         // TA_CandleSettingType wire order used by the pinned C scenario runner.
         guard settings.count == 11 else { throw ServerError.malformed }
-        return CalculationContext(candleSettings: CandleSettings(
+        return CalculationContext(stabilization: stabilization, candleSettings: CandleSettings(
             bodyLong: settings[0], bodyVeryLong: settings[1], bodyShort: settings[2],
             bodyDoji: settings[3], shadowLong: settings[4], shadowVeryLong: settings[5],
             shadowShort: settings[6], shadowVeryShort: settings[7], near: settings[8],

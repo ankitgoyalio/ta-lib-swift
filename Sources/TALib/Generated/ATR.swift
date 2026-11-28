@@ -29,7 +29,7 @@ extension CalculationContext {
         guard let range, range.upperBound >= lookback else {
             return BatchResult(outputOffset: nil, values: [])
         }
-        let start = max(lookback, range.lowerBound)
+        let start = Swift.max(lookback, range.lowerBound)
         let values = ATRKernel.batch(context: self, inHigh: inHigh, inLow: inLow, inClose: inClose, optInTimePeriod: optInTimePeriod, range: start...range.upperBound)
         return BatchResult(outputOffset: start, values: values)
     }

@@ -202,7 +202,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     writeln!(source, "    public func {swift_method}(\n        {}{public_options}range: ClosedRange<Int>? = nil\n    ) throws -> BatchResult<{batch}> {{", signature_inputs(false)).unwrap();
     writeln!(source, "        let lookback = {check}{method}Lookback({options_call})\n        let range = {}", range_check("range")).unwrap();
     source.push_str(&finite_checks);
-    writeln!(source, "        guard let range, range.upperBound >= lookback else {{\n            return BatchResult(outputOffset: nil, values: {empty})\n        }}\n        let start = max(lookback, range.lowerBound)\n        let values = {kernel}.batch(context: self, {kernel_batch_inputs}{kernel_options}range: start...range.upperBound)\n        return BatchResult(outputOffset: start, values: values)\n    }}\n").unwrap();
+    writeln!(source, "        guard let range, range.upperBound >= lookback else {{\n            return BatchResult(outputOffset: nil, values: {empty})\n        }}\n        let start = Swift.max(lookback, range.lowerBound)\n        let values = {kernel}.batch(context: self, {kernel_batch_inputs}{kernel_options}range: start...range.upperBound)\n        return BatchResult(outputOffset: start, values: values)\n    }}\n").unwrap();
 
     let history_signature = format!("{}{public_options}", signature_inputs(true));
     let history_signature = history_signature.trim_end_matches(", ");
