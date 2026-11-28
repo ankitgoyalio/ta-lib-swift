@@ -89,6 +89,8 @@ pub fn render(
     Ok(match value {
         Expr::Literal(value) => format!("{value:?}"),
         Expr::IntLiteral(value) => value.to_string(),
+        Expr::Var(name) if name.starts_with("TA_MAType_") || name.starts_with("MAType_") =>
+            format!(".{}", name.trim_start_matches("TA_").trim_start_matches("MAType_").to_lowercase()),
         Expr::Var(name) => name.clone(),
         Expr::ArrayAccess(name, index) if cursor.is_some() => {
             if matches!(&**index, Expr::Var(index) if Some(index.as_str()) == cursor) {

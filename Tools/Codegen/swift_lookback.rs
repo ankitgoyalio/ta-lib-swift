@@ -35,22 +35,6 @@ pub fn body(statements: &[Statement], indent: &str, helpers: &HelperRegistry) ->
     Ok(source)
 }
 
-pub fn enum_expression(value: &Expr) -> Result<String, String> {
-    match value {
-        Expr::Var(name) if name.starts_with("TA_MAType_") || name.starts_with("MAType_") =>
-            Ok(format!(".{}", name.trim_start_matches("TA_").trim_start_matches("MAType_").to_lowercase())),
-        Expr::BinOp(left, op, right) => {
-            let op = match op {
-                ta_codegen_lib::ir::BinOp::Eq => "==",
-                ta_codegen_lib::ir::BinOp::Or => "||",
-                _ => return crate::pointwise::expression(value),
-            };
-            Ok(format!("({} {op} {})", enum_expression(left)?, enum_expression(right)?))
-        },
-        _ => crate::pointwise::expression(value),
-    }
-}
-
 fn expression(value: &Expr, helpers: &HelperRegistry) -> Result<String, String> {
     crate::pointwise::expression(&bind_settings(value, helpers)?)
 }
@@ -78,8 +62,6 @@ fn bind_settings(value: &Expr, helpers: &HelperRegistry) -> Result<Expr, String>
             let count8 = expression(count8, helpers)?;
             Expr::Var(format!("resolvedStabilization(for: .{member}, precision4: {count4}, precision8: {count8})"))
         },
-        Expr::Var(name) if name.starts_with("TA_MAType_") || name.starts_with("MAType_") =>
-            Expr::Var(format!(".{}", name.trim_start_matches("TA_").trim_start_matches("MAType_").to_lowercase())),
         Expr::Var(name) => crate::swift_kernel::candle::setting_property(name, "avgPeriod")
             .map_or_else(|| value.clone(), |setting| Expr::Var(format!("candleSettings.{setting}.averagePeriod"))),
         Expr::FuncCall(name, args) if matches!(name.as_str(), "min" | "max") => {

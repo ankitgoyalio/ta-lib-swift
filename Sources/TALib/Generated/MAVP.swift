@@ -35,7 +35,7 @@ extension CalculationContext {
         guard let range, range.upperBound >= lookback else {
             return BatchResult(outputOffset: nil, values: [])
         }
-        let start = max(lookback, range.lowerBound)
+        let start = Swift.max(lookback, range.lowerBound)
         let values = MAVPKernel.batch(context: self, inReal: inReal, inPeriods: inPeriods, optInMinPeriod: optInMinPeriod, optInMaxPeriod: optInMaxPeriod, optInMAType: optInMAType, range: start...range.upperBound)
         return BatchResult(outputOffset: start, values: values)
     }

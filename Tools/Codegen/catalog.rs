@@ -112,7 +112,7 @@ fn emit(
     } else if let StreamPlan::PeriodBank(plan) = plan {
         source.push_str(crate::period_bank::emit(plan)?);
     } else if let StreamPlan::Dispatch(plan) = plan {
-        source.push_str(&crate::dispatch::emit(plan, ma_type)?);
+        source.push_str(&crate::dispatch::emit(plan, ma_type, definitions)?);
     } else if let StreamPlan::DualMode(plan) = plan {
         let path = root.join("swift_kernel").join(format!("{name}.swift.dual"));
         let arms = fs::read_to_string(path).map_err(|error| format!("missing dual-mode arm lowering: {error}"))?;

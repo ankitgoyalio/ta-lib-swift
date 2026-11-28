@@ -83,6 +83,17 @@ in `Tools/Codegen/swift_kernel/<NAME>.swift.dual`. Define `<NAME>ModeA` and
 `<NAME>ModeB` with the same initializer, update, and peek signatures as a
 kernel override. The generator uses the pinned plan’s predicate to select a
 state and uses the shared Lookback to seed ranged batches and align outputs.
+The MA Dispatch lowering reads the pinned enum and callee arguments. A
+composed kernel can ask `CalculationContext.resolvedMALookback(_:_:)` for the
+selected Lookback, call `MAKernel.batch` with a validated range, or seed an
+`MAKernel` and advance it with indices relative to the seed. Pass
+`MovingAverageType` and retain the same calculation context throughout.
+MAVP groups the periods used by a Batch Calculation and seeds each group from
+the common first output. Its Streaming Calculation advances the bank of
+periods in lockstep. Slots borrow one price tape, while derived windows keep
+their own storage. For a wide ALMA bank the tape serves only the selected
+window.
+
 The [catalog generation plan](../docs/design/catalog-generation.md) describes
 the remaining shared lowering work.
 

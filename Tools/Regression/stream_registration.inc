@@ -2781,6 +2781,15 @@ static int replay_MAVP(int count, double data[6][count], int extra, int unstable
     int optInMinPeriod = atoi(options[0]);
     int optInMaxPeriod = atoi(options[1]);
     int optInMAType = atoi(options[2]);
+    if (optInMinPeriod <= optInMaxPeriod) {
+        for (int i = 0; i < count; i++) {
+            switch (i % 7) {
+            case 0: data[4][i] = -1e100; break;
+            case 1: data[4][i] = 1e100; break;
+            default: data[4][i] = optInMinPeriod + (i / 7) % (optInMaxPeriod - optInMinPeriod + 1) + 0.25; break;
+            }
+        }
+    }
     int lookback = TA_MAVP_Lookback(optInMinPeriod, optInMaxPeriod, optInMAType);
     REQUIRE(lookback >= 0);
     int warmup = lookback + 1 + extra;

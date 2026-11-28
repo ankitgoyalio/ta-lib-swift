@@ -41,7 +41,7 @@ extension CalculationContext {
         guard let range, range.upperBound >= lookback else {
             return BatchResult(outputOffset: nil, values: MAMABatchValues(mama: [], fama: []))
         }
-        let start = max(lookback, range.lowerBound)
+        let start = Swift.max(lookback, range.lowerBound)
         let values = MAMAKernel.batch(context: self, inReal: inReal, optInFastLimit: optInFastLimit, optInSlowLimit: optInSlowLimit, range: start...range.upperBound)
         return BatchResult(outputOffset: start, values: values)
     }

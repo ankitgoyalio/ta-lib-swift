@@ -1,8 +1,9 @@
 // MA delegates a complete range to one callee, preserving that callee's seed
 // and Batch/Stream choices. The MAMA arm forwards its primary output.
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use ta_codegen_lib::ir::EnumDef;
+use ta_codegen_lib::ir::{EnumDef, FuncDef};
 use ta_codegen_lib::streaming::{DispatchPlan, OutSlot};
 
 pub fn enum_source(definition: &EnumDef) -> String {
@@ -20,13 +21,15 @@ pub fn enum_source(definition: &EnumDef) -> String {
     source
 }
 
-pub fn emit(plan: &DispatchPlan<'_>, enums: &EnumDef) -> Result<String, String> {
+pub fn emit(
+    plan: &DispatchPlan<'_>, enums: &EnumDef, definitions: &BTreeMap<&str, &FuncDef>,
+) -> Result<String, String> {
     let name = &plan.func.name;
     let param = &plan.param;
     let period = "optInTimePeriod";
     let identity = plan.identity.as_ref().ok_or("missing MA identity path")?;
     let [(_, input)] = identity.pairs.as_slice() else { return Err("unsupported dispatch identity".into()) };
-    let predicate = crate::swift_lookback::enum_expression(&identity.condition)?;
+    let predicate = crate::pointwise::expression(&identity.condition)?;
     let mut lookbacks = String::new();
     let mut states = String::new();
     let mut batches = String::new();
@@ -37,15 +40,12 @@ pub fn emit(plan: &DispatchPlan<'_>, enums: &EnumDef) -> Result<String, String> 
             .ok_or_else(|| format!("unknown MA enum case {}", arm.label))?.name.to_lowercase();
         let child = arm.callee.to_uppercase();
         let args = arm.opt_args.iter().map(crate::pointwise::expression).collect::<Result<Vec<_>, _>>()?;
-        let labels = match child.as_str() {
-            "ALMA" => vec![period, "optInSigma", "optInOffset"],
-            "MAMA" => vec!["optInFastLimit", "optInSlowLimit"],
-            "T3" => vec![period, "optInVFactor"],
-            "VIDYA" => vec![period, "optInCMOPeriod"],
-            _ => vec![period],
-        };
-        if labels.len() != args.len() { return Err(format!("unexpected {child} dispatch signature")); }
-        let labeled = labels.into_iter().zip(&args).map(|(label, arg)| format!("{label}: {arg}")).collect::<Vec<_>>().join(", ");
+        let definition = definitions.get(child.as_str()).ok_or_else(|| format!("unknown callee {child}"))?;
+        if definition.optional_inputs.len() != args.len() {
+            return Err(format!("unexpected {child} dispatch signature"));
+        }
+        let labeled = crate::swift_api::joined(definition.optional_inputs.iter().zip(&args)
+            .map(|(option, arg)| format!("{}: {arg}", option.name)));
         let (state, projection) = match arm.out_map.as_slice() {
             [OutSlot::Forward(0)] => (format!("{child}Kernel"), ""),
             [OutSlot::Forward(0), OutSlot::Discard] if child == "MAMA" => ("MAMAPrimary".into(), ".mama"),
@@ -59,6 +59,8 @@ pub fn emit(plan: &DispatchPlan<'_>, enums: &EnumDef) -> Result<String, String> 
         writeln!(batches, "        case .{member}: {child}Kernel.batch(context: context, {input}: {input}, {labeled}, range: range){projection}").unwrap();
     }
     Ok(format!(r#"
+// The caller supplies validated options. Stream indices start at the seed;
+// a ranged Batch Calculation retains the callee's original input indices.
 struct {name}Kernel: TapeBackedAverage {{
     private var state: any MovingAverageKernel
 

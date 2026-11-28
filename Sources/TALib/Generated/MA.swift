@@ -55,7 +55,7 @@ extension CalculationContext {
         guard let range, range.upperBound >= lookback else {
             return BatchResult(outputOffset: nil, values: [])
         }
-        let start = max(lookback, range.lowerBound)
+        let start = Swift.max(lookback, range.lowerBound)
         let values = MAKernel.batch(context: self, inReal: inReal, optInTimePeriod: optInTimePeriod, optInMAType: optInMAType, range: start...range.upperBound)
         return BatchResult(outputOffset: start, values: values)
     }
@@ -158,6 +158,8 @@ extension FunctionDefinition {
 }
 
 
+// The caller supplies validated options. Stream indices start at the seed;
+// a ranged Batch Calculation retains the callee's original input indices.
 struct MAKernel: TapeBackedAverage {
     private var state: any MovingAverageKernel
 

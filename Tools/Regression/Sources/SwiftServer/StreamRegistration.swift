@@ -1270,6 +1270,7 @@ let streamRegistration: [String: StreamBinding] = [
     ),
     "MAVP": StreamBinding(
         additionalUnstableFunctions: [.ema, .kama, .mama, .rma, .t3, .vidya],
+        inputAliases: ["inReal": "inReal0", "inPeriods": "inReal1"],
         comparison: .exact,
         lookback: { context, fields in
             try context.mavpLookback(minPeriod: try fields.integer("optInMinPeriod", default: 2), maxPeriod: try fields.integer("optInMaxPeriod", default: 30), maType: try fields.movingAverageType("optInMAType", default: 0))

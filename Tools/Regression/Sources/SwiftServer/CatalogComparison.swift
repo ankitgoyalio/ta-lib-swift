@@ -4,6 +4,7 @@ import TALib
 struct StreamBinding: Sendable {
     var unstableFunction: UnstableFunction? = nil
     var additionalUnstableFunctions: [UnstableFunction] = []
+    var inputAliases: [String: String] = [:]
     let comparison: ComparisonLane
     let lookback: @Sendable (CalculationContext, WireFields) throws -> Int
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
@@ -21,7 +22,7 @@ func catalogBatch(_ identifier: String, _ request: Request, _ binding: StreamBin
     let start = try require(request.params.startIdx)
     let end = try require(request.params.endIdx)
     let inputs: [String: NumericSeries] = try Dictionary(uniqueKeysWithValues: metadata.inputs.map { series in
-        (series.name, try request.fields.series(series))
+        (series.name, try request.fields.series(series, alias: binding.inputAliases[series.name]))
     })
     let parameters = try request.fields.parameters(metadata)
     do {

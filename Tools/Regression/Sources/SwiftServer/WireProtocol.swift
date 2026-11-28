@@ -48,8 +48,9 @@ struct WireFields: Decodable {
         return value == -4e37 ? fallback : value ?? fallback
     }
 
-    func series(_ series: SeriesMetadata) throws -> NumericSeries {
-        let key = Field(stringValue: series.name)
+    func series(_ series: SeriesMetadata, alias: String? = nil) throws -> NumericSeries {
+        let canonical = Field(stringValue: series.name)
+        let key = fields.contains(canonical) ? canonical : Field(stringValue: alias ?? series.name)
         switch series.kind {
         case .real: return .real(try fields.decode(HexSeries.self, forKey: key).values)
         case .integer: return .integer(try fields.decode([Int].self, forKey: key))

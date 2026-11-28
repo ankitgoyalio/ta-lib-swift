@@ -2,7 +2,7 @@ use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 use ta_codegen_lib::backends::abstract_rows::FuncRow;
-use ta_codegen_lib::ir::FuncDef;
+use ta_codegen_lib::ir::{FuncDef, ParamType};
 
 use crate::swift_api::{argument, joined, Signature};
 
@@ -53,7 +53,15 @@ impl Registration {
             ),
             None => String::new(),
         };
-        let mut source = format!("    {name:?}: StreamBinding(\n{unstable}        comparison: .{lane},\n        lookback: {{ context, fields in\n");
+        let real_inputs: Vec<_> = function.inputs.iter()
+            .filter(|input| input.price.is_none() && input.param_type == ParamType::Real)
+            .collect();
+        let aliases = joined(real_inputs.iter().enumerate().filter_map(|(index, input)| {
+            let wire = if real_inputs.len() == 1 { "inReal".into() } else { format!("inReal{index}") };
+            (input.name != wire).then(|| format!("{:?}: {wire:?}", input.name))
+        }));
+        let aliases = if aliases.is_empty() { String::new() } else { format!("        inputAliases: [{aliases}],\n") };
+        let mut source = format!("    {name:?}: StreamBinding(\n{unstable}{aliases}        comparison: .{lane},\n        lookback: {{ context, fields in\n");
         let read_option = |opt: &crate::swift_api::OptionParameter| {
             let accessor = if opt.default_case.is_some() { "movingAverageType" } else { opt.kind };
             format!("try fields.{accessor}({:?}, default: {})", opt.name, opt.default)
@@ -127,6 +135,9 @@ impl Registration {
             let (ty, accessor) = if option.kind == "integer" { ("int", format!("atoi(options[{index}])")) }
                 else { ("double", format!("strtod(options[{index}], NULL)")) };
             writeln!(c, "    {ty} {} = {accessor};", option.name).unwrap();
+        }
+        if name == "MAVP" {
+            writeln!(c, "    if (optInMinPeriod <= optInMaxPeriod) {{\n        for (int i = 0; i < count; i++) {{\n            switch (i % 7) {{\n            case 0: data[4][i] = -1e100; break;\n            case 1: data[4][i] = 1e100; break;\n            default: data[4][i] = optInMinPeriod + (i / 7) % (optInMaxPeriod - optInMinPeriod + 1) + 0.25; break;\n            }}\n        }}\n    }}").unwrap();
         }
         if sig.options.is_empty() { writeln!(c, "    (void)options;").unwrap(); }
         let arrays = joined(sig.inputs.iter().map(|i| i.name.clone()));
