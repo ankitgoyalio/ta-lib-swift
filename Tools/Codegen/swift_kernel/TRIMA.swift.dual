@@ -47,11 +47,12 @@ private struct TriangularAverage: Sendable {
     }
 
     func peek(_ input: Double, tape: RollingWindow<Double>?) -> Double {
-        history.capacity == 1 ? input : next(input, tape: tape).numerator * factor
+        history.capacity == 1 ? 0.0 + input : next(input, tape: tape).numerator * factor
     }
 
     mutating func update(_ input: Double, tape: RollingWindow<Double>?) -> Double? {
-        if history.capacity == 1 { return input }
+        // The odd arm's accumulator starts each period-one bar at +0.
+        if history.capacity == 1 { return 0.0 + input }
         if initialized {
             (numerator, left, right) = next(input, tape: tape)
             history.append(input)

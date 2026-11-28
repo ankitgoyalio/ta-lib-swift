@@ -111,3 +111,15 @@ import Testing
         #expect(average.values.map(\.bitPattern) == atr.values.map(\.bitPattern))
     }
 }
+
+@Test func onePeriodTriangularAverageUsesThePinnedZeroSign() throws {
+    let context = CalculationContext()
+    let prices = [-0.0, 4, -0.0]
+    let trima = try context.trima(prices, period: 1)
+    #expect(trima.values.map(\.bitPattern) == [0.0, 4, 0.0].map(\.bitPattern))
+    var stream = try context.openTRIMA(history: [-0.0], period: 1)
+    #expect(stream.value.bitPattern == 0.0.bitPattern)
+    #expect(try stream.peek(-0.0).bitPattern == 0.0.bitPattern)
+    #expect(try stream.update(-0.0).bitPattern == 0.0.bitPattern)
+    #expect(try context.ma(prices, period: 1, maType: .trima).values[0].bitPattern == (-0.0).bitPattern)
+}
