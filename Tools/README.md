@@ -37,6 +37,7 @@ Run these commands from the package root. Generation uses Rust and Cargo (see
 git clone --depth 1 --branch v0.8.3 https://github.com/TA-Lib/ta-lib.git .build/upstream
 Tools/generate-swift.sh
 Tools/generate-swift.sh .build/upstream --check
+Tools/generate-swift.sh .build/upstream --slice 9
 swift test
 ```
 
@@ -47,9 +48,31 @@ statements into Swift. The backend lowers SMA's rolling sum, EMA's
 recursive state with automatic stabilization, MACD's three EMA passes, and
 CDLDOJI's derived candle-range ring. It rejects unsupported IR.
 
-The prototype uses a function emitter and template under `Tools/Codegen` for
-each generated file. The [catalog generation plan](../docs/design/catalog-generation.md)
-defines the shared generation and registration path for the remaining slices.
+Each `Tools/Codegen/manifests/<issue-number>.txt` lists one canonical
+function identifier per line. The generator loads the pinned catalog, resolves the C
+Batch and Stream bodies and validates each selected stream plan. Every run rebuilds
+the Swift catalog and regression indexes from the union. `--slice` emits only that
+slice's function files. `--check` verifies the complete union, including stale files.
+
+The generated wrappers use shared validation, public metadata and named dynamic
+batch. Equivalent stateless Loop bodies lower directly from the analyzed IR. A
+function can provide a kernel override in
+`Tools/Codegen/swift_kernel/<NAME>.swift.kernel` for a specialized lowering.
+The Swift override defines a Sendable `<NAME>Kernel` with these operations.
+
+- `init(context: CalculationContext, optIn…: …)` captures options and settings.
+- `static func batch(context: CalculationContext, in…: […], optIn…: …, range: ClosedRange<Int>)`
+  receives a nonempty validated range clamped to Lookback. The kernel chooses
+  its seed from that range and returns the generated batch values.
+- `mutating func update(in…: …, index: Int)` advances one observation and
+  returns the generated scalar or named result, wrapped in an optional for
+  warm-up observations. It must return a value at and after Lookback.
+- `func peek(in…: …, index: Int)` previews the next result from read-only state.
+
+Use upstream argument names in kernel signatures. The generated public API uses
+Swift labels and validates complete input observations before calling the kernel.
+The [catalog generation plan](../docs/design/catalog-generation.md) describes
+the remaining shared lowering work.
 
 ## Compare with upstream
 
@@ -57,6 +80,7 @@ On Apple silicon macOS, install CMake and use an Xcode Swift toolchain.
 
 ```sh
 Tools/compare-upstream.sh
+Tools/compare-upstream.sh .build/upstream --slice 9
 ```
 
 The script builds a development-only copy of the pinned C driver with a Swift
@@ -66,7 +90,8 @@ streaming corpus to Swift and compares Open, Update, Peek and OpenAndFill
 through public APIs against a C sidecar using the pinned corpus generator and
 reference stream. Both transports preserve floating-point bits.
 
-The Swift comparison covers SMA, EMA, MACD, and CDLDOJI. EMA and MACD check
+By default the driver compares the full manifest union. For the original
+prototype functions, EMA and MACD check
 fixed and automatic stabilization, range-specific seeding, and insufficient
 warm-up history. The MACD replay compares all three outputs bit for bit.
 CDLDOJI checks integer outputs and offsets at default and custom settings,
