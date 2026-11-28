@@ -48,7 +48,8 @@ materialize() {
 generated="$root/Sources/TALib/Generated"
 if [ "$check" = true ]; then
     for file in "$generated/"*.swift; do
-        if [ ! -f "$staging/output/${file##*/}" ]; then
+        name=${file##*/}
+        if [ "$name" = StreamRegistration.swift ] || [ ! -f "$staging/output/$name" ]; then
             printf 'Stale generated file: %s\n' "$file" >&2
             exit 1
         fi

@@ -7,7 +7,17 @@ struct StreamBinding: Sendable {
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
 }
 
+func catalogContext(_ identifier: String, stabilization: Int?) throws -> CalculationContext {
+    guard identifier == "HA", let stabilization else { return .default }
+    switch stabilization {
+    case 100_000_004: return CalculationContext(haStabilization: .automaticPrecision4)
+    case 100_000_008: return CalculationContext(haStabilization: .automaticPrecision8)
+    default: return CalculationContext(haStabilization: try Stabilization(bars: stabilization))
+    }
+}
+
 func catalogBatch(_ identifier: String, _ request: Request) throws -> [String: Any] {
+    let context = try catalogContext(identifier, stabilization: request.params.unstablePeriod)
     let metadata = try require(context.metadata(for: identifier))
     let start = try require(request.params.startIdx)
     let end = try require(request.params.endIdx)
@@ -48,6 +58,7 @@ func catalogBatch(_ identifier: String, _ request: Request) throws -> [String: A
 }
 
 func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: StreamBinding) throws -> [String: Any] {
+    let context = try catalogContext(identifier, stabilization: request.params.unstablePeriod)
     let metadata = try require(context.metadata(for: identifier))
     let count = try require(request.params.gen_n)
     let lookback = try binding.lookback(context, request.fields)
@@ -199,11 +210,21 @@ struct ReplayLeg {
         self.replay = replay
     }
 
+    func checkShortHistory(_ open: () throws -> Void) throws {
+        do {
+            try open()
+            throw ServerError.catalogMismatch("stream opened without sufficient history")
+        } catch let error as CalculationError {
+            guard error == .insufficientHistory(required: offset + 1, actual: offset) else { throw error }
+        }
+    }
+
     func verify<Stream, Value>(
         stream initialStream: Stream, filled: Stream, fillOffset: Int?, fillValues: [NumericSeries],
         comparison: ComparisonLane, outputRange: (Stream) -> ClosedRange<Int>, value: (Value) -> [Scalar],
         lastValue: (Stream) -> Value, peek: (Stream, Int) throws -> Value,
-        update: (inout Stream, Int) throws -> Value
+        update: (inout Stream, Int) throws -> Value,
+        rejection: (series: String, update: (inout Stream, Int) throws -> Void)? = nil
     ) throws -> StreamChecks {
         var stream = initialStream
         var copy = initialStream
@@ -219,6 +240,16 @@ struct ReplayLeg {
         checks.values = comparison.matches(value(lastValue(stream)), initial)
             && comparison.matches(value(lastValue(filled)), final)
         let exact = ComparisonLane.exact
+        if let rejection {
+            do {
+                try rejection.update(&stream, warmup)
+                throw ServerError.catalogMismatch("stream accepted a non-finite observation")
+            } catch let error as CalculationError {
+                guard error == .nonFiniteInput(series: rejection.series, index: warmup) else { throw error }
+            }
+            checks.range = checks.range && outputRange(stream) == outputRange(copy)
+            checks.values = checks.values && exact.matches(value(lastValue(stream)), value(lastValue(copy)))
+        }
         for (row, oracle) in replay.enumerated() {
             let index = warmup + row
             let first = try value(peek(stream, index))

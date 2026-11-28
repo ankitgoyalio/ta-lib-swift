@@ -12,6 +12,7 @@ use ta_codegen_lib::parser::{c_source, yaml};
 use ta_codegen_lib::streaming;
 
 mod catalog;
+mod extrema;
 mod pointwise;
 mod regression;
 mod swift_api;

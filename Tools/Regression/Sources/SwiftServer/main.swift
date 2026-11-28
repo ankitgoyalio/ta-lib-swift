@@ -24,7 +24,7 @@ func dispatch(_ request: Request) throws -> [String: Any] {
     let params = request.params
     switch request.method {
     case "TA_GetRuntimeInfo":
-        let keys = ["vmath.transcendental", "count.initialize", "count.shutdown"]
+        let keys = ["vmath", "vmath.transcendental", "count.initialize", "count.shutdown"]
         return ["retCode": keys.contains(params.key ?? "") ? 0 : 2, "value": 0]
     case "TA_SMA":
         return try batch(params)
@@ -41,12 +41,15 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         if params.funcName == "MACD" { return try lookbackMACD(params) }
         if let identifier = params.funcName, let binding = streamRegistration[identifier] {
             do {
-                return ["retCode": 0, "lookback": try binding.lookback(context, request.fields)]
+                let settings = try catalogContext(identifier, stabilization: params.unstablePeriod)
+                return ["retCode": 0, "lookback": try binding.lookback(settings, request.fields)]
             } catch let error as CalculationError {
                 return ["retCode": retCode(error), "lookback": -1]
             }
         }
         return try lookback(params)
+    case "catalog_metadata":
+        return try verifyCatalogMetadata(require(params.funcName))
     case "fuzz_in_hash":
         return ["in_hash": try runReference(["hash"] + params.corpusArguments()).first ?? ""]
     case "stream_verify":

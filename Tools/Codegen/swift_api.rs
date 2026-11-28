@@ -137,8 +137,9 @@ pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
     let call_options = list(sig.options.iter().map(|p| format!("{}: {}", p.label, p.name)));
     let throws = if options.is_empty() { "" } else { " throws" };
     let check = if options.is_empty() { "" } else { "try " };
-    let lookback = match function.lookback.as_ref() {
-        Some(LookbackExpr::Code(body)) => match body.iter().filter(|s| !matches!(s, Statement::Comment(_))).collect::<Vec<_>>().as_slice() {
+    let lookback = match (name.as_str(), function.lookback.as_ref()) {
+        ("HA", Some(LookbackExpr::Code(_))) => "haStabilization.heikinAshiBars".into(),
+        (_, Some(LookbackExpr::Code(body))) => match body.iter().filter(|s| !matches!(s, Statement::Comment(_))).collect::<Vec<_>>().as_slice() {
             [Statement::Return { value: Some(expr) }] => crate::pointwise::expression(expr)?,
             _ => return Err("unsupported Lookback body".into()),
         },
@@ -170,7 +171,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
     writeln!(source, "    public func {swift_method}(\n        {}{public_options}range: ClosedRange<Int>? = nil\n    ) throws -> BatchResult<{batch}> {{", signature_inputs(false)).unwrap();
     writeln!(source, "        let lookback = {check}{method}Lookback({options_call})\n        let range = {}", range_check("range")).unwrap();
     source.push_str(&finite_checks);
-    writeln!(source, "        guard let range, range.upperBound >= lookback else {{\n            return BatchResult(outputOffset: nil, values: {empty})\n        }}\n        let start = max(lookback, range.lowerBound)\n        let values = {kernel}.batch(context: self, {kernel_batch_inputs}{kernel_options}range: start...range.upperBound)\n        return BatchResult(outputOffset: start, values: values)\n    }}\n").unwrap();
+    writeln!(source, "        guard let range, range.upperBound >= lookback else {{\n            return BatchResult(outputOffset: nil, values: {empty})\n        }}\n        let start = Swift.max(lookback, range.lowerBound)\n        let values = {kernel}.batch(context: self, {kernel_batch_inputs}{kernel_options}range: start...range.upperBound)\n        return BatchResult(outputOffset: start, values: values)\n    }}\n").unwrap();
 
     let history_signature = format!("{}{public_options}", signature_inputs(true));
     let history_signature = history_signature.trim_end_matches(", ");

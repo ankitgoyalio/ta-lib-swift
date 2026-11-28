@@ -58,9 +58,15 @@ cp "$swift_bin/SwiftServer" "$build/bin/ta_codegen_serve_swift"
 cc -O2 -ffp-contract=off -I "$staging/include" -I "$staging/src/tools/ta_regtest" \
     "$root/Tools/Regression/reference.c" "$root/Tools/Regression/ema_reference.c" \
     "$root/Tools/Regression/cdldoji_reference.c" "$root/Tools/Regression/macd_reference.c" \
-    "$build/libta-lib.a" -o "$build/bin/ta_swift_reference"
+    "$root/Tools/Regression/metadata_reference.c" "$build/libta-lib.a" -o "$build/bin/ta_swift_reference"
 
 cd "$build/bin"
 for function in $functions; do
+    metadata=$(printf '{"method":"catalog_metadata","params":{"funcName":"%s"}}\n' "$function" | ./ta_codegen_serve_swift)
+    expected=$(printf '{"identifier":"%s","retCode":0}' "$function")
+    if [ "$metadata" != "$expected" ]; then
+        printf 'Metadata comparison failed for %s: %s\n' "$function" "$metadata" >&2
+        exit 1
+    fi
     ./ta_regtest --codegen --language=swift --function="$function" --seed=42
 done

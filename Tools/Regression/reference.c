@@ -21,6 +21,8 @@ int compare_macd(const double *input, int count, int fast, int slow, int signal,
 int compare_cdldoji(int count, double data[6][count], int warmup,
                     TA_RangeType range_type, int period, double factor);
 
+int print_metadata(const char *name);
+
 typedef struct {
     const char *name;
     int option_count;
@@ -38,6 +40,8 @@ static void print_real(double value)
 
 int main(int argc, char **argv)
 {
+    if (argc == 3 && strcmp(argv[1], "metadata") == 0)
+        return print_metadata(argv[2]);
     REQUIRE(argc >= 5);
     int shape = atoi(argv[2]);
     int seed = atoi(argv[3]);

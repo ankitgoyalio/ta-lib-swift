@@ -23,3 +23,14 @@ public struct Stabilization: Equatable, Sendable {
         self.mode = mode
     }
 }
+
+extension Stabilization {
+    var heikinAshiBars: Int {
+        // The pinned HA lookback rounds up 13 * K / 9 for each accuracy.
+        switch mode {
+        case let .bars(count): count
+        case .automaticPrecision4: (13 * 10 + 8) / 9
+        case .automaticPrecision8: (13 * 19 + 8) / 9
+        }
+    }
+}

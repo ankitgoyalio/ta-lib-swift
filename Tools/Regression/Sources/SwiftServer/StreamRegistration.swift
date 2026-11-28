@@ -3,6 +3,26 @@
 import TALib
 
 let streamRegistration: [String: StreamBinding] = [
+    "ACOS": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.acosLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openACOS(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openACOS(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openACOSAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
     "ADD": StreamBinding(
         comparison: .exact,
         lookback: { context, fields in
@@ -11,6 +31,7 @@ let streamRegistration: [String: StreamBinding] = [
         replay: { context, fields, leg, comparison in
             let inReal0 = try leg.inputs[0].realValues()
             let inReal1 = try leg.inputs[1].realValues()
+            try leg.checkShortHistory { _ = try context.openADD(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
             let stream = try context.openADD(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)))
             let filled = try context.openADDAndFill(inReal0, inReal1)
             return try leg.verify(
@@ -18,7 +39,650 @@ let streamRegistration: [String: StreamBinding] = [
                 fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
                 outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
                 peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
-                update: { stream, index in try stream.update(inReal0[index], inReal1[index]) }
+                update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
+                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+            )
+        }
+    ),
+    "ASIN": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.asinLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openASIN(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openASIN(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openASINAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "ATAN": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.atanLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openATAN(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openATAN(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openATANAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "AVGDEV": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.avgdevLookback(period: try fields.integer("optInTimePeriod", default: 14))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 14)
+            try leg.checkShortHistory { _ = try context.openAVGDEV(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openAVGDEV(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openAVGDEVAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "AVGPRICE": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.avgpriceLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openAVGPRICE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openAVGPRICE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openAVGPRICEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CEIL": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.ceilLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openCEIL(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openCEIL(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openCEILAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "COS": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.cosLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openCOS(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openCOS(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openCOSAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "COSH": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.coshLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openCOSH(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openCOSH(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openCOSHAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "CUMSUM": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cumsumLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openCUMSUM(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openCUMSUM(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openCUMSUMAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "DIV": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.divLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal0 = try leg.inputs[0].realValues()
+            let inReal1 = try leg.inputs[1].realValues()
+            try leg.checkShortHistory { _ = try context.openDIV(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
+            let stream = try context.openDIV(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)))
+            let filled = try context.openDIVAndFill(inReal0, inReal1)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
+                update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
+                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+            )
+        }
+    ),
+    "EXP": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.expLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openEXP(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openEXP(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openEXPAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "FLOOR": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.floorLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openFLOOR(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openFLOOR(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openFLOORAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "HA": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.haLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openHA(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openHA(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openHAAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values.open), .real(values.high), .real(values.low), .real(values.close)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: HAValue) in [.real(value.open), .real(value.high), .real(value.low), .real(value.close)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "LN": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.lnLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openLN(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openLN(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openLNAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "LOG10": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.log10Lookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openLOG10(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openLOG10(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openLOG10AndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "MAX": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.maxLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openMAX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openMAX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMAXAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "MAXINDEX": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.maxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openMAXINDEX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openMAXINDEX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMAXINDEXAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "MEDPRICE": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.medpriceLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            try leg.checkShortHistory { _ = try context.openMEDPRICE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset))) }
+            let stream = try context.openMEDPRICE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)))
+            let filled = try context.openMEDPRICEAndFill(high: inHigh, low: inLow)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index]) })
+            )
+        }
+    ),
+    "MIN": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.minLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openMIN(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openMIN(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMINAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "MININDEX": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.minindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openMININDEX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openMININDEX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMININDEXAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "MINMAX": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.minmaxLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openMINMAX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openMINMAX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMINMAXAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values.min), .real(values.max)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: MINMAXValue) in [.real(value.min), .real(value.max)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "MINMAXINDEX": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.minmaxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openMINMAXINDEX(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openMINMAXINDEX(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openMINMAXINDEXAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values.minIdx), .integer(values.maxIdx)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: MINMAXINDEXValue) in [.integer(value.minIdx), .integer(value.maxIdx)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "MULT": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.multLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal0 = try leg.inputs[0].realValues()
+            let inReal1 = try leg.inputs[1].realValues()
+            try leg.checkShortHistory { _ = try context.openMULT(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
+            let stream = try context.openMULT(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)))
+            let filled = try context.openMULTAndFill(inReal0, inReal1)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
+                update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
+                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+            )
+        }
+    ),
+    "SIN": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.sinLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openSIN(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openSIN(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openSINAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "SINH": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.sinhLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openSINH(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openSINH(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openSINHAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "SQRT": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.sqrtLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openSQRT(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openSQRT(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openSQRTAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "SUB": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.subLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal0 = try leg.inputs[0].realValues()
+            let inReal1 = try leg.inputs[1].realValues()
+            try leg.checkShortHistory { _ = try context.openSUB(Array(inReal0.prefix(leg.offset)), Array(inReal1.prefix(leg.offset))) }
+            let stream = try context.openSUB(Array(inReal0.prefix(leg.warmup)), Array(inReal1.prefix(leg.warmup)))
+            let filled = try context.openSUBAndFill(inReal0, inReal1)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal0[index], inReal1[index]) },
+                update: { stream, index in try stream.update(inReal0[index], inReal1[index]) },
+                rejection: ("inReal0", { stream, index in _ = try stream.update(.nan, inReal1[index]) })
+            )
+        }
+    ),
+    "SUM": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.sumLookback(period: try fields.integer("optInTimePeriod", default: 30))
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            let optInTimePeriod = try fields.integer("optInTimePeriod", default: 30)
+            try leg.checkShortHistory { _ = try context.openSUM(history: Array(inReal.prefix(leg.offset)), period: optInTimePeriod) }
+            let stream = try context.openSUM(history: Array(inReal.prefix(leg.warmup)), period: optInTimePeriod)
+            let filled = try context.openSUMAndFill(history: inReal, period: optInTimePeriod)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "TAN": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.tanLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openTAN(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openTAN(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openTANAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "TANH": StreamBinding(
+        comparison: .transcendental,
+        lookback: { context, fields in
+            context.tanhLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inReal = try leg.inputs[0].realValues()
+            try leg.checkShortHistory { _ = try context.openTANH(history: Array(inReal.prefix(leg.offset))) }
+            let stream = try context.openTANH(history: Array(inReal.prefix(leg.warmup)))
+            let filled = try context.openTANHAndFill(history: inReal)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(inReal[index]) },
+                update: { stream, index in try stream.update(inReal[index]) },
+                rejection: ("inReal", { stream, index in _ = try stream.update(.nan) })
+            )
+        }
+    ),
+    "TYPPRICE": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.typpriceLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            try leg.checkShortHistory { _ = try context.openTYPPRICE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openTYPPRICE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openTYPPRICEAndFill(high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "WCLPRICE": StreamBinding(
+        comparison: .exact,
+        lookback: { context, fields in
+            context.wclpriceLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inHigh = try leg.inputs[0].realValues()
+            let inLow = try leg.inputs[1].realValues()
+            let inClose = try leg.inputs[2].realValues()
+            try leg.checkShortHistory { _ = try context.openWCLPRICE(high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openWCLPRICE(high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openWCLPRICEAndFill(high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.real(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Double) in [.real(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inHigh", { stream, index in _ = try stream.update(high: .nan, low: inLow[index], close: inClose[index]) })
             )
         }
     ),

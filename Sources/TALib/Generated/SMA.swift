@@ -20,7 +20,7 @@ extension CalculationContext {
         let range = try Validation.batchRange(range, inputCount: input.count)
         try Validation.finite(input, series: "inReal")
         guard let range else { return BatchResult(outputOffset: nil, values: []) }
-        let start = max(range.lowerBound, lookback)
+        let start = Swift.max(range.lowerBound, lookback)
         guard start <= range.upperBound else {
             return BatchResult(outputOffset: nil, values: [])
         }
