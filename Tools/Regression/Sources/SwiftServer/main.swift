@@ -39,6 +39,13 @@ func dispatch(_ request: Request) throws -> [String: Any] {
             return ["retCode": 0, "lookback": context.cdldojiLookback()]
         }
         if params.funcName == "MACD" { return try lookbackMACD(params) }
+        if let identifier = params.funcName, let binding = streamRegistration[identifier] {
+            do {
+                return ["retCode": 0, "lookback": try binding.lookback(context, request.fields)]
+            } catch let error as CalculationError {
+                return ["retCode": retCode(error), "lookback": -1]
+            }
+        }
         return try lookback(params)
     case "fuzz_in_hash":
         return ["in_hash": try runReference(["hash"] + params.corpusArguments()).first ?? ""]
@@ -48,9 +55,22 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         case "TA_EMA": return try verifyEMA(params)
         case "TA_MACD": return try verifyMACD(params)
         case "TA_CDLDOJI": return try verifyCDLDOJI(params)
-        default: return ["error": "not_streamable"]
+        default:
+            if let function = params.funcName, function.hasPrefix("TA_") {
+                let identifier = String(function.dropFirst(3))
+                if let binding = streamRegistration[identifier] {
+                    return try verifyCatalogStream(identifier, request, binding)
+                }
+            }
+            return ["error": "not_streamable"]
         }
     default:
+        if request.method.hasPrefix("TA_") {
+            let identifier = String(request.method.dropFirst(3))
+            if streamRegistration[identifier] != nil {
+                return try catalogBatch(identifier, request)
+            }
+        }
         throw ServerError.unsupported
     }
 }
