@@ -16,6 +16,7 @@ fn main() {
     match args.next().as_deref() {
         Some("SMA") => print!("{}", generate_sma(Path::new(&inputs), &revision)),
         Some("EMA") => print!("{}", ema::generate(Path::new(&inputs), &revision)),
+        Some("CDLDOJI") => print!("{}", swift_kernel::cdldoji::emit(Path::new(&inputs), &revision)),
         _ => panic!("expected supported function identifier"),
     }
 }

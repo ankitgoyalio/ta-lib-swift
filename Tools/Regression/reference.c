@@ -13,9 +13,12 @@
 
 int compare_ema(const double *input, int count, int period, unsigned int stabilization, int extra);
 
+int compare_cdldoji(int count, double data[6][count], int warmup,
+                    TA_RangeType range_type, int period, double factor);
+
 int main(int argc, char **argv)
 {
-    REQUIRE(argc == 5 || argc == 7 || argc == 8);
+    REQUIRE(argc == 5 || argc == 7 || argc == 8 || argc == 9);
     int shape = atoi(argv[2]);
     int seed = atoi(argv[3]);
     int count = atoi(argv[4]);
@@ -34,6 +37,11 @@ int main(int argc, char **argv)
         int result = compare_ema(data[3], count, atoi(argv[5]), (unsigned int)atoi(argv[6]), atoi(argv[7]));
         free(data);
         return result;
+    } else if (strcmp(argv[1], "CDLDOJI") == 0 && argc == 9) {
+        int status = compare_cdldoji(count, data, atoi(argv[5]), (TA_RangeType)atoi(argv[6]),
+                                     atoi(argv[7]), strtod(argv[8], NULL));
+        free(data);
+        return status;
     } else {
         REQUIRE(strcmp(argv[1], "SMA") == 0 && argc == 7);
         int period = atoi(argv[5]);
