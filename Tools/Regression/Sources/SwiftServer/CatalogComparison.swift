@@ -8,8 +8,11 @@ struct StreamBinding: Sendable {
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
 
     func context(for params: Parameters) throws -> CalculationContext {
-        guard let unstableFunction, let value = params.unstablePeriod else { return .default }
-        return try CalculationContext(stabilization: [unstableFunction: wireStabilization(value)])
+        let base = try params.calculationContext()
+        guard let unstableFunction, let value = params.unstablePeriod else { return base }
+        return try CalculationContext(
+            stabilization: [unstableFunction: wireStabilization(value)], candleSettings: base.candleSettings
+        )
     }
 }
 

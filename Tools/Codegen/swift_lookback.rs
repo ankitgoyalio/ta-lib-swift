@@ -55,6 +55,13 @@ fn bind_settings(value: &Expr, helpers: &HelperRegistry) -> Result<Expr, String>
             let count8 = expression(count8, helpers)?;
             Expr::Var(format!("resolvedStabilization(for: .{member}, precision4: {count4}, precision8: {count8})"))
         },
+        Expr::Var(name) => crate::swift_kernel::candle::setting_property(name, "avgPeriod")
+            .map_or_else(|| value.clone(), |setting| Expr::Var(format!("candleSettings.{setting}.averagePeriod"))),
+        Expr::FuncCall(name, args) if matches!(name.as_str(), "min" | "max") => {
+            let arguments = args.iter().map(|arg| expression(arg, helpers))
+                .collect::<Result<Vec<_>, _>>()?.join(", ");
+            Expr::Var(format!("Swift.{name}({arguments})"))
+        },
         Expr::FuncCall(name, args) => {
             if let Some(inlined) = helpers.get(name).and_then(|helper| try_inline_expr(helper, args)) {
                 return bind(&inlined);
