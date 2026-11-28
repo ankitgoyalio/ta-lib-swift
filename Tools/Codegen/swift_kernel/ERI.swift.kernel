@@ -1,0 +1,34 @@
+// The pinned EMA seed is shared by both prices. The two outputs subtract that same average.
+struct ERIKernel: Sendable {
+    private var average: MAKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        average = MAKernel(context: context, optInTimePeriod: optInTimePeriod, optInMAType: .ema)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> ERIBatchValues {
+        let seed = range.lowerBound - context.resolvedERILookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [ERIValue] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return ERIBatchValues(bullPower: values.map(\.bullPower), bearPower: values.map(\.bearPower))
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> ERIValue {
+        let value = average.peek(inReal: inClose, index: index)
+        return ERIValue(bullPower: inHigh - value, bearPower: inLow - value)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> ERIValue? {
+        guard let value = average.update(inReal: inClose, index: index) else { return nil }
+        return ERIValue(bullPower: inHigh - value, bearPower: inLow - value)
+    }
+}

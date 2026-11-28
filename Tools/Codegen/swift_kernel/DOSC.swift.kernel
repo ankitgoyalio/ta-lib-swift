@@ -1,0 +1,51 @@
+// The pinned fused loop feeds the verified RSI recurrence through two independently stabilized EMA stages.
+struct DOSCKernel: Sendable {
+    private let rsiLookback: Int
+    private let firstLookback: Int
+    private let secondLookback: Int
+    private var rsi: RSIKernel
+    private var first: EMAKernel
+    private var second: EMAKernel
+    private var signal: SMAKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInFirstPeriod: Int, optInSecondPeriod: Int, optInSignalPeriod: Int) {
+        rsiLookback = context.resolvedRSILookback(optInTimePeriod)
+        firstLookback = context.resolvedEMALookback(optInFirstPeriod)
+        secondLookback = context.resolvedEMALookback(optInSecondPeriod)
+        rsi = RSIKernel(context: context, optInTimePeriod: optInTimePeriod)
+        first = EMAKernel(context: context, optInTimePeriod: optInFirstPeriod)
+        second = EMAKernel(context: context, optInTimePeriod: optInSecondPeriod)
+        signal = SMAKernel(context: context, optInTimePeriod: optInSignalPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, optInFirstPeriod: Int, optInSecondPeriod: Int, optInSignalPeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedDOSCLookback(optInTimePeriod, optInFirstPeriod, optInSecondPeriod, optInSignalPeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInFirstPeriod: optInFirstPeriod, optInSecondPeriod: optInSecondPeriod, optInSignalPeriod: optInSignalPeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        let value = rsi.peek(inReal: inReal, index: index)
+        let once = first.peek(inReal: value, index: index - rsiLookback)
+        let twice = second.peek(inReal: once, index: index - rsiLookback - firstLookback)
+        return twice - signal.peek(inReal: twice, index: index - rsiLookback - firstLookback - secondLookback)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        guard let value = rsi.update(inReal: inReal, index: index),
+              let once = first.update(inReal: value, index: index - rsiLookback),
+              let twice = second.update(inReal: once, index: index - rsiLookback - firstLookback)
+        else { return nil }
+        return signal.update(inReal: twice, index: index - rsiLookback - firstLookback - secondLookback).map { twice - $0 }
+    }
+}

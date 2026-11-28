@@ -1,0 +1,38 @@
+// Batch preserves the caller’s start so the fast MA can seed before the slow MA’s first output.
+struct APOKernel: Sendable {
+    private var fast: MAKernel
+    private var slow: MAKernel
+
+    init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType) {
+        let type = optInMAType.resolvingDefault(as: .ema)
+        fast = MAKernel(context: context, optInTimePeriod: min(optInFastPeriod, optInSlowPeriod), optInMAType: type)
+        slow = MAKernel(context: context, optInTimePeriod: max(optInFastPeriod, optInSlowPeriod), optInMAType: type)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType,
+        requestedStart: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        let type = optInMAType.resolvingDefault(as: .ema)
+        let fastPeriod = min(optInFastPeriod, optInSlowPeriod)
+        let slowPeriod = max(optInFastPeriod, optInSlowPeriod)
+        let fastStart = max(requestedStart, context.resolvedMALookback(fastPeriod, type))
+        let fast = MAKernel.batch(context: context, inReal: inReal, optInTimePeriod: fastPeriod,
+                                  optInMAType: type, range: fastStart...range.upperBound)
+        let slow = MAKernel.batch(context: context, inReal: inReal, optInTimePeriod: slowPeriod,
+                                  optInMAType: type, range: range)
+        let offset = range.lowerBound - fastStart
+        return slow.indices.map { fast[$0 + offset] - slow[$0] }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        fast.peek(inReal: inReal, index: index) - slow.peek(inReal: inReal, index: index)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let fastValue = fast.update(inReal: inReal, index: index)
+        let slowValue = slow.update(inReal: inReal, index: index)
+        guard let fastValue, let slowValue else { return nil }
+        return fastValue - slowValue
+    }
+}

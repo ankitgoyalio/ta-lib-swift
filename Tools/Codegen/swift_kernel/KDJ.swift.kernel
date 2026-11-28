@@ -1,0 +1,32 @@
+struct KDJKernel: Sendable {
+    private var stochastic: STOCHKernel
+
+    init(context: CalculationContext, optInFastK_Period: Int, optInSlowK_Period: Int, optInSlowK_MAType: MovingAverageType, optInSlowD_Period: Int, optInSlowD_MAType: MovingAverageType) {
+        stochastic = STOCHKernel(context: context, optInFastK_Period: optInFastK_Period, optInSlowK_Period: optInSlowK_Period,
+                                  optInSlowK_MAType: optInSlowK_MAType.resolvingDefault(as: .rma), optInSlowD_Period: optInSlowD_Period,
+                                  optInSlowD_MAType: optInSlowD_MAType.resolvingDefault(as: .rma))
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double], optInFastK_Period: Int, optInSlowK_Period: Int, optInSlowK_MAType: MovingAverageType, optInSlowD_Period: Int, optInSlowD_MAType: MovingAverageType,
+        range: ClosedRange<Int>
+    ) -> KDJBatchValues {
+        let values = STOCHKernel.batch(context: context, inHigh: inHigh, inLow: inLow, inClose: inClose,
+                                       optInFastK_Period: optInFastK_Period, optInSlowK_Period: optInSlowK_Period,
+                                       optInSlowK_MAType: optInSlowK_MAType.resolvingDefault(as: .rma), optInSlowD_Period: optInSlowD_Period,
+                                       optInSlowD_MAType: optInSlowD_MAType.resolvingDefault(as: .rma), range: range)
+        return KDJBatchValues(k: values.slowK, d: values.slowD,
+                              j: zip(values.slowK, values.slowD).map { 3 * $0 - 2 * $1 })
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> KDJValue {
+        let value = stochastic.peek(inHigh: inHigh, inLow: inLow, inClose: inClose, index: index)
+        return KDJValue(k: value.slowK, d: value.slowD, j: 3 * value.slowK - 2 * value.slowD)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> KDJValue? {
+        stochastic.update(inHigh: inHigh, inLow: inLow, inClose: inClose, index: index).map {
+            KDJValue(k: $0.slowK, d: $0.slowD, j: 3 * $0.slowK - 2 * $0.slowD)
+        }
+    }
+}

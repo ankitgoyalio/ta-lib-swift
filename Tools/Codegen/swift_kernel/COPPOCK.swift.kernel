@@ -1,0 +1,48 @@
+// The paired ROC values feed the WMA’s running sums and eight-period reseed.
+struct COPPOCKKernel: Sendable {
+    private let firstPeriod: Int
+    private let secondPeriod: Int
+    private var history: RollingWindow<Double>
+    private var average: WeightedAverage
+
+    init(context: CalculationContext, optInWMAPeriod: Int, optInROC1Period: Int, optInROC2Period: Int) {
+        firstPeriod = optInROC1Period
+        secondPeriod = optInROC2Period
+        history = RollingWindow(capacity: max(firstPeriod, secondPeriod))
+        average = WeightedAverage(period: optInWMAPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInWMAPeriod: Int, optInROC1Period: Int, optInROC2Period: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedCOPPOCKLookback(optInWMAPeriod, optInROC1Period, optInROC2Period)
+        var kernel = Self(context: context, optInWMAPeriod: optInWMAPeriod, optInROC1Period: optInROC1Period, optInROC2Period: optInROC2Period)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        average.peek(rocSum(inReal))
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { history.append(inReal) }
+        guard history.count == history.capacity else { return nil }
+        return average.update(rocSum(inReal))
+    }
+
+    private func rocSum(_ price: Double) -> Double {
+        let first = history[history.count - firstPeriod]
+        let second = history[history.count - secondPeriod]
+        let firstROC = first != 0 ? (price / first - 1) * 100 : 0
+        let secondROC = second != 0 ? (price / second - 1) * 100 : 0
+        return firstROC + secondROC
+    }
+}

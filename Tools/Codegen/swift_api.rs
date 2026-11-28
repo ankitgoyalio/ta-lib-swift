@@ -65,7 +65,13 @@ impl Signature {
         let outputs = row.outputs.iter().map(|output| {
             let name = output.param_name.strip_prefix("out").unwrap_or(&output.param_name);
             let name = name.strip_prefix(&row.name).filter(|name| !name.is_empty()).unwrap_or(name);
-            let label = if name.bytes().all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()) { name.to_lowercase() } else { lower_first(name) };
+            let label = match (row.name.as_str(), name) {
+                ("MACDEXT" | "MACDFIX", "MACD") => "line".into(),
+                ("MACDEXT" | "MACDFIX", "MACDSignal") | ("KSTEXT", "KSTSignal") => "signal".into(),
+                ("MACDEXT" | "MACDFIX", "MACDHist") => "histogram".into(),
+                _ if name.bytes().all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()) => name.to_lowercase(),
+                _ => lower_first(name),
+            };
             Series::new(&output.param_name, label, output.kind == OutputKind::Integer)
         }).collect();
         let mut options = Vec::new();
@@ -237,7 +243,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_
     writeln!(source, "        let lookback = {check}{method}Lookback({options_call})\n        let range = {}", range_check("range")).unwrap();
     source.push_str(&finite_checks);
     // These child calculations may start before the aligned public range.
-    let requested_start = if matches!(name.as_str(), "BBANDS" | "BBW" | "PERCENTB") {
+    let requested_start = if matches!(name.as_str(), "BBANDS" | "BBW" | "PERCENTB" | "APO") {
         "requestedStart: range.lowerBound, "
     } else {
         ""

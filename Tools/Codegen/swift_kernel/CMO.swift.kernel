@@ -1,0 +1,57 @@
+struct CMOKernel: Sendable {
+    private let period: Int
+    private let inverse: Double
+    private let lookback: Int
+    private var previous = 0.0
+    private var gain = 0.0
+    private var loss = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        inverse = 1 / Double(period)
+        lookback = context.resolvedCMOLookback(period)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedCMOLookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        var candidate = self
+        return candidate.update(inReal: inReal, index: index)!
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { previous = inReal }
+        guard index > 0 else { return nil }
+        let change = inReal - previous
+        let up = change > 0 ? change : 0
+        let down = up - change
+        if index <= period {
+            gain += up
+            loss += down
+            if index == period {
+                gain /= Double(period)
+                loss /= Double(period)
+            }
+        } else {
+            gain += up * inverse - gain * inverse
+            loss += down * inverse - loss * inverse
+        }
+        guard index >= lookback else { return nil }
+        let total = gain + loss
+        return total > 0 ? 100 * ((gain - loss) / total) : 0
+    }
+}

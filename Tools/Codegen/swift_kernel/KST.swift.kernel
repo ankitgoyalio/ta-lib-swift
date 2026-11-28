@@ -1,0 +1,38 @@
+struct KSTKernel: Sendable {
+    private var pipeline: KnowSureThing
+
+    init(context: CalculationContext, optInROC1Period: Int, optInROC2Period: Int, optInROC3Period: Int, optInROC4Period: Int, optInSMA1Period: Int, optInSMA2Period: Int, optInSMA3Period: Int, optInSMA4Period: Int, optInSignalPeriod: Int) {
+        pipeline = KnowSureThing(
+            context: context, rocPeriods: [optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period],
+            smoothingPeriods: [optInSMA1Period, optInSMA2Period, optInSMA3Period, optInSMA4Period],
+            signalPeriod: optInSignalPeriod, smoothingType: nil, signalType: nil
+        )
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInROC1Period: Int, optInROC2Period: Int, optInROC3Period: Int, optInROC4Period: Int, optInSMA1Period: Int, optInSMA2Period: Int, optInSMA3Period: Int, optInSMA4Period: Int, optInSignalPeriod: Int,
+        range: ClosedRange<Int>
+    ) -> KSTBatchValues {
+        var kernel = Self(context: context, optInROC1Period: optInROC1Period, optInROC2Period: optInROC2Period, optInROC3Period: optInROC3Period, optInROC4Period: optInROC4Period, optInSMA1Period: optInSMA1Period, optInSMA2Period: optInSMA2Period, optInSMA3Period: optInSMA3Period, optInSMA4Period: optInSMA4Period, optInSignalPeriod: optInSignalPeriod)
+        let seed = range.lowerBound - kernel.pipeline.lookback
+        var values: [KSTValue] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return KSTBatchValues(kst: values.map(\.kst), signal: values.map(\.signal))
+    }
+
+    func peek(inReal: Double, index: Int) -> KSTValue {
+        let value = pipeline.peek(inReal, index: index)
+        return KSTValue(kst: value.line, signal: value.signal)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> KSTValue? {
+        pipeline.update(inReal, index: index).map {
+            KSTValue(kst: $0.line, signal: $0.signal)
+        }
+    }
+}

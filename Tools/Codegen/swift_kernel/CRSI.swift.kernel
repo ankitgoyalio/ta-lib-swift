@@ -1,0 +1,58 @@
+// Both RSI children start at the common anchor, with the first streak one observation later.
+struct CRSIKernel: Sendable {
+    private var price: RSIKernel
+    private var streakRSI: RSIKernel
+    private var rank: PERCENTRANKKernel
+    private var previous = 0.0
+    private var streak = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInStreakPeriod: Int, optInRankPeriod: Int) {
+        price = RSIKernel(context: context, optInTimePeriod: optInTimePeriod)
+        streakRSI = RSIKernel(context: context, optInTimePeriod: optInStreakPeriod)
+        rank = PERCENTRANKKernel(context: context, optInTimePeriod: optInRankPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, optInStreakPeriod: Int, optInRankPeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedCRSILookback(optInTimePeriod, optInStreakPeriod, optInRankPeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInStreakPeriod: optInStreakPeriod, optInRankPeriod: optInRankPeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        let priceValue = price.peek(inReal: inReal, index: index)
+        let streakValue = streakRSI.peek(inReal: nextStreak(inReal), index: index - 1)
+        let rankValue = rank.peek(inReal: rate(inReal), index: index - 1)
+        return (priceValue + streakValue + rankValue) / 3
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { previous = inReal }
+        let priceValue = price.update(inReal: inReal, index: index)
+        guard index > 0 else { return nil }
+        streak = nextStreak(inReal)
+        let streakValue = streakRSI.update(inReal: streak, index: index - 1)
+        let rankValue = rank.update(inReal: rate(inReal), index: index - 1)
+        guard let priceValue, let streakValue, let rankValue else { return nil }
+        return (priceValue + streakValue + rankValue) / 3
+    }
+
+    private func nextStreak(_ price: Double) -> Double {
+        if price > previous { return streak > 0 ? streak + 1 : 1 }
+        if price < previous { return streak < 0 ? streak - 1 : -1 }
+        return 0
+    }
+
+    private func rate(_ price: Double) -> Double {
+        previous != 0 ? (price - previous) / previous : 0
+    }
+}

@@ -1,0 +1,71 @@
+// The pinned loop removes the outgoing flow before adding new flow, and resets totals after a full empty window.
+struct MFIKernel: Sendable {
+    private let period: Int
+    private var flows: RollingWindow<(positive: Double, negative: Double)>
+    private var previous = 0.0
+    private var positive = 0.0
+    private var negative = 0.0
+    private var emptyRun = 0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        flows = RollingWindow(capacity: period)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double], inVolume: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedMFILookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], inVolume: inVolume[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double {
+        next(price: (inHigh + inLow + inClose) / 3, volume: inVolume).value
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double? {
+        let price = (inHigh + inLow + inClose) / 3
+        defer { previous = price }
+        guard index > 0 else { return nil }
+        let candidate = next(price: price, volume: inVolume)
+        flows.append(candidate.flow)
+        positive = candidate.positive
+        negative = candidate.negative
+        emptyRun = candidate.emptyRun
+        return index >= period ? candidate.value : nil
+    }
+
+    private func next(price: Double, volume: Double) -> (
+        flow: (positive: Double, negative: Double), positive: Double, negative: Double, emptyRun: Int, value: Double
+    ) {
+        let change = price - previous
+        let flow = abs(change) <= 1e-14 * (abs(price) + abs(previous)) ? 0 : price * volume
+        let added = (positive: change < 0 ? 0 : flow, negative: change < 0 ? flow : 0)
+        var positive = self.positive
+        var negative = self.negative
+        if flows.count == period {
+            positive -= flows[0].positive
+            negative -= flows[0].negative
+        }
+        positive += added.positive
+        negative += added.negative
+        let emptyRun = flow == 0 ? min(self.emptyRun + 1, period) : 0
+        if emptyRun == period {
+            positive = 0
+            negative = 0
+        }
+        let total = positive + negative
+        let clamped = positive < 0 ? 0 : (positive > total ? total : positive)
+        let value = total <= 0 ? 0 : 100 * (clamped / total)
+        return (added, positive, negative, emptyRun, value)
+    }
+}

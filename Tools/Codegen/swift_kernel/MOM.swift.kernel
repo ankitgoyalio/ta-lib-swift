@@ -1,0 +1,33 @@
+struct MOMKernel: Sendable {
+    private var prices: RollingWindow<Double>
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        prices = RollingWindow(capacity: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedMOMLookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        inReal - prices[0]
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { prices.append(inReal) }
+        guard prices.count == prices.capacity else { return nil }
+        return inReal - prices[0]
+    }
+}

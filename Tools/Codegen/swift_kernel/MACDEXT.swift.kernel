@@ -1,0 +1,58 @@
+// Both price averages emit at the signal seed, even when their individual Lookbacks differ.
+struct MACDEXTKernel: Sendable {
+    private let firstLine: Int
+    private var fast: AnchoredAverage
+    private var slow: AnchoredAverage
+    private var signal: MAKernel
+
+    init(context: CalculationContext, optInFastPeriod: Int, optInFastMAType: MovingAverageType, optInSlowPeriod: Int, optInSlowMAType: MovingAverageType, optInSignalPeriod: Int, optInSignalMAType: MovingAverageType) {
+        let fastType = optInFastMAType.resolvingDefault(as: .sma)
+        let slowType = optInSlowMAType.resolvingDefault(as: .sma)
+        let signalType = optInSignalMAType.resolvingDefault(as: .sma)
+        let swapped = optInFastPeriod > optInSlowPeriod
+        let firstPeriod = swapped ? optInSlowPeriod : optInFastPeriod
+        let secondPeriod = swapped ? optInFastPeriod : optInSlowPeriod
+        let firstType = swapped ? slowType : fastType
+        let secondType = swapped ? fastType : slowType
+        firstLine = max(context.resolvedMALookback(firstPeriod, firstType),
+                        context.resolvedMALookback(secondPeriod, secondType))
+        fast = AnchoredAverage(context: context, period: firstPeriod, type: firstType, firstOutput: firstLine)
+        slow = AnchoredAverage(context: context, period: secondPeriod, type: secondType, firstOutput: firstLine)
+        signal = MAKernel(context: context, optInTimePeriod: optInSignalPeriod, optInMAType: signalType)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInFastPeriod: Int, optInFastMAType: MovingAverageType, optInSlowPeriod: Int, optInSlowMAType: MovingAverageType, optInSignalPeriod: Int, optInSignalMAType: MovingAverageType,
+        range: ClosedRange<Int>
+    ) -> MACDEXTBatchValues {
+        let seed = range.lowerBound - context.resolvedMACDEXTLookback(
+            optInFastPeriod, optInFastMAType.resolvingDefault(as: .sma),
+            optInSlowPeriod, optInSlowMAType.resolvingDefault(as: .sma),
+            optInSignalPeriod, optInSignalMAType.resolvingDefault(as: .sma)
+        )
+        var kernel = Self(context: context, optInFastPeriod: optInFastPeriod, optInFastMAType: optInFastMAType, optInSlowPeriod: optInSlowPeriod, optInSlowMAType: optInSlowMAType, optInSignalPeriod: optInSignalPeriod, optInSignalMAType: optInSignalMAType)
+        var values: [MACDEXTValue] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return MACDEXTBatchValues(line: values.map(\.line), signal: values.map(\.signal), histogram: values.map(\.histogram))
+    }
+
+    func peek(inReal: Double, index: Int) -> MACDEXTValue {
+        let line = fast.peek(inReal, index: index) - slow.peek(inReal, index: index)
+        let average = signal.peek(inReal: line, index: index - firstLine)
+        return MACDEXTValue(line: line, signal: average, histogram: line - average)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> MACDEXTValue? {
+        let fastValue = fast.update(inReal, index: index)
+        let slowValue = slow.update(inReal, index: index)
+        guard let fastValue, let slowValue else { return nil }
+        let line = fastValue - slowValue
+        guard let average = signal.update(inReal: line, index: index - firstLine) else { return nil }
+        return MACDEXTValue(line: line, signal: average, histogram: line - average)
+    }
+}

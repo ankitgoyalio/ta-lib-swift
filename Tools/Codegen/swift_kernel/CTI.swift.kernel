@@ -1,0 +1,124 @@
+import Darwin
+
+struct CTIKernel: Sendable {
+    private let period: Int
+    private var prices: RollingWindow<Double>
+    private var moments: CTIMoments
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        prices = RollingWindow(capacity: period - 1)
+        moments = CTIMoments(period: period)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedCTILookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        var candidate = moments
+        return candidate.advance(inReal, previous: prices)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { prices.append(inReal) }
+        if index == 0 { moments.shift = inReal }
+        if index < period - 1 {
+            moments.add(inReal, weight: period - 1 - index)
+            return nil
+        }
+        return moments.advance(inReal, previous: prices)
+    }
+}
+
+// The pinned CTI loop removes the outgoing observation after scoring and
+// re-centers both sums when cancellation or the reseed interval calls for it.
+private struct CTIMoments: Sendable {
+    let period: Int
+    let inverse: Double
+    let sumY: Double
+    let squaredY: Double
+    var shift = 0.0
+    var sum = 0.0
+    var squares = 0.0
+    var weighted = 0.0
+    var peak = 0.0
+    var untilReseed: Int
+
+    init(period: Int) {
+        self.period = period
+        let count = Double(period)
+        inverse = 1 / count
+        sumY = count * (count - 1) * 0.5
+        squaredY = count * (count * count - 1) / 12
+        untilReseed = 32 * period
+    }
+
+    mutating func add(_ input: Double, weight: Int) {
+        let value = input - shift
+        sum += value
+        squares += value * value
+        if weight != 0 { weighted += value * Double(weight) }
+        peak = squares > peak ? squares : peak
+    }
+
+    mutating func advance(_ input: Double, previous: RollingWindow<Double>) -> Double {
+        let value = input - shift
+        sum += value
+        squares += value * value
+        peak = squares > peak ? squares : peak
+        var variance = squares - ((sum * sum) * inverse)
+        var covariance = weighted - ((sum * sumY) * inverse)
+        untilReseed -= 1
+        if variance < 0.000001 * peak || untilReseed <= 0 {
+            untilReseed = 32 * period
+            var total = 0.0
+            for offset in 0..<previous.count { total += previous[offset] }
+            total += input
+            rebuild(around: total * inverse, input: input, previous: previous)
+            if squares - ((sum * sum) * inverse) < 0.000001 * squares {
+                rebuild(around: input, input: input, previous: previous)
+            }
+            peak = squares
+            variance = squares - ((sum * sum) * inverse)
+            covariance = weighted - ((sum * sumY) * inverse)
+        }
+        let fullSquares = squares
+        let trailing = previous[0] - shift
+        weighted = weighted + sum - Double(period) * trailing
+        sum -= trailing
+        squares -= trailing * trailing
+        if variance > 1e-14 * fullSquares, variance * squaredY > 0 {
+            let result = -covariance / sqrt(variance * squaredY)
+            if result > 1 { return 1 }
+            if result < -1 { return -1 }
+            return result
+        }
+        return 0
+    }
+
+    private mutating func rebuild(around center: Double, input: Double, previous: RollingWindow<Double>) {
+        shift = center
+        sum = 0
+        squares = 0
+        weighted = 0
+        for offset in 0...previous.count {
+            let value = (offset == previous.count ? input : previous[offset]) - shift
+            sum += value
+            squares += value * value
+            weighted += value * Double(period - 1 - offset)
+        }
+    }
+}

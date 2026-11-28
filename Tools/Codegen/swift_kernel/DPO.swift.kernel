@@ -1,0 +1,38 @@
+// The displaced read can start one bar before the SMA seed at period two.
+struct DPOKernel: MovingAverageKernel {
+    private let period: Int
+    private let displacement: Int
+    private let lookback: Int
+    private var window: RollingWindow<Double>
+    private var total = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        displacement = period / 2 + 1
+        lookback = context.resolvedDPOLookback(period)
+        window = RollingWindow(capacity: lookback)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        return kernel.replay(inReal, range: range, lookback: kernel.lookback)
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        window[lookback - displacement] - (total + inReal) / Double(period)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { window.append(inReal) }
+        guard index >= lookback else {
+            if index >= lookback - period + 1 { total += inReal }
+            return nil
+        }
+        let value = peek(inReal: inReal, index: index)
+        total += inReal
+        total -= window[lookback - period + 1]
+        return value
+    }
+}

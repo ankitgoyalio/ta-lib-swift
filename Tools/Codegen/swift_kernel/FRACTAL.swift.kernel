@@ -1,0 +1,43 @@
+// The pivot is confirmed on the latest bar and ties against any neighbor suppress the signal.
+struct FRACTALKernel: Sendable {
+    private let right: Int
+    private var window: RollingWindow<(high: Double, low: Double)>
+
+    init(context: CalculationContext, optInLeftBars: Int, optInRightBars: Int) {
+        right = optInRightBars
+        window = RollingWindow(capacity: optInLeftBars + optInRightBars)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], optInLeftBars: Int, optInRightBars: Int,
+        range: ClosedRange<Int>
+    ) -> FRACTALBatchValues {
+        let seed = range.lowerBound - context.resolvedFRACTALLookback(optInLeftBars, optInRightBars)
+        var kernel = Self(context: context, optInLeftBars: optInLeftBars, optInRightBars: optInRightBars)
+        var values: [FRACTALValue] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return FRACTALBatchValues(swingHigh: values.map(\.swingHigh), swingLow: values.map(\.swingLow))
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> FRACTALValue {
+        let pivot = window[window.capacity - right]
+        var high = pivot.high > inHigh
+        var low = pivot.low < inLow
+        for offset in 0..<window.count where offset != window.capacity - right {
+            high = high && pivot.high > window[offset].high
+            low = low && pivot.low < window[offset].low
+        }
+        return FRACTALValue(swingHigh: high ? 100 : 0, swingLow: low ? 100 : 0)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> FRACTALValue? {
+        defer { window.append((inHigh, inLow)) }
+        guard window.count == window.capacity else { return nil }
+        return peek(inHigh: inHigh, inLow: inLow, index: index)
+    }
+}

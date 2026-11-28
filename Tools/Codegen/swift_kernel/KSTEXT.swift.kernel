@@ -1,0 +1,38 @@
+struct KSTEXTKernel: Sendable {
+    private var pipeline: KnowSureThing
+
+    init(context: CalculationContext, optInROC1Period: Int, optInROC2Period: Int, optInROC3Period: Int, optInROC4Period: Int, optInMA1Period: Int, optInMA2Period: Int, optInMA3Period: Int, optInMA4Period: Int, optInSignalPeriod: Int, optInROCMAType: MovingAverageType, optInSignalMAType: MovingAverageType) {
+        pipeline = KnowSureThing(
+            context: context, rocPeriods: [optInROC1Period, optInROC2Period, optInROC3Period, optInROC4Period],
+            smoothingPeriods: [optInMA1Period, optInMA2Period, optInMA3Period, optInMA4Period],
+            signalPeriod: optInSignalPeriod, smoothingType: optInROCMAType.resolvingDefault(as: .sma), signalType: optInSignalMAType.resolvingDefault(as: .sma)
+        )
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInROC1Period: Int, optInROC2Period: Int, optInROC3Period: Int, optInROC4Period: Int, optInMA1Period: Int, optInMA2Period: Int, optInMA3Period: Int, optInMA4Period: Int, optInSignalPeriod: Int, optInROCMAType: MovingAverageType, optInSignalMAType: MovingAverageType,
+        range: ClosedRange<Int>
+    ) -> KSTEXTBatchValues {
+        var kernel = Self(context: context, optInROC1Period: optInROC1Period, optInROC2Period: optInROC2Period, optInROC3Period: optInROC3Period, optInROC4Period: optInROC4Period, optInMA1Period: optInMA1Period, optInMA2Period: optInMA2Period, optInMA3Period: optInMA3Period, optInMA4Period: optInMA4Period, optInSignalPeriod: optInSignalPeriod, optInROCMAType: optInROCMAType, optInSignalMAType: optInSignalMAType)
+        let seed = range.lowerBound - kernel.pipeline.lookback
+        var values: [KSTEXTValue] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return KSTEXTBatchValues(kst: values.map(\.kst), signal: values.map(\.signal))
+    }
+
+    func peek(inReal: Double, index: Int) -> KSTEXTValue {
+        let value = pipeline.peek(inReal, index: index)
+        return KSTEXTValue(kst: value.line, signal: value.signal)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> KSTEXTValue? {
+        pipeline.update(inReal, index: index).map {
+            KSTEXTValue(kst: $0.line, signal: $0.signal)
+        }
+    }
+}
