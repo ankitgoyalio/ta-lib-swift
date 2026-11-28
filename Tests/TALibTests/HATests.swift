@@ -16,11 +16,11 @@ final class HATests: XCTestCase {
     }
 
     func testHeikinAshiStabilizationChangesAlignmentAndCapturesSettings() throws {
-        let fixed = CalculationContext(haStabilization: try Stabilization(bars: 1))
+        let fixed = CalculationContext(stabilization: [.ha: try Stabilization(bars: 1)])
         XCTAssertEqual(fixed.haLookback(), 1)
         XCTAssertEqual(fixed.haDisplayShift(), 0)
-        XCTAssertEqual(CalculationContext(haStabilization: .automaticPrecision4).haLookback(), 15)
-        XCTAssertEqual(CalculationContext(haStabilization: .automaticPrecision8).haLookback(), 28)
+        XCTAssertEqual(CalculationContext(stabilization: [.ha: .automaticPrecision4]).haLookback(), 15)
+        XCTAssertEqual(CalculationContext(stabilization: [.ha: .automaticPrecision8]).haLookback(), 28)
 
         let result = try fixed.ha(open: [100, 101.625], high: [102, 103.75], low: [98, 99.5], close: [99, 102.375])
         XCTAssertEqual(result.outputOffset, 1)

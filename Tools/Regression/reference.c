@@ -7,11 +7,7 @@
 #include "ta_libc.h"
 #include "fuzz_data.h"
 
-#define REQUIRE(condition) do { if (!(condition)) { \
-    fprintf(stderr, "C reference failed: %s\n", #condition); return EXIT_FAILURE; \
-} } while (0)
-
-#define CHECK(call) REQUIRE((call) == TA_SUCCESS)
+#include "reference_replay.h"
 
 int compare_ema(const double *input, int count, int period, unsigned int stabilization, int extra);
 
@@ -22,21 +18,6 @@ int compare_cdldoji(int count, double data[6][count], int warmup,
                     TA_RangeType range_type, int period, double factor);
 
 int print_metadata(const char *name);
-
-typedef struct {
-    const char *name;
-    int option_count;
-    int (*replay)(int count, double data[6][count], int extra, int unstable, char **options);
-} ReplayRegistration;
-
-static void print_real(double value)
-{
-    uint64_t bits;
-    memcpy(&bits, &value, sizeof(bits));
-    printf(" %016" PRIx64, bits);
-}
-
-#include "stream_registration.inc"
 
 int main(int argc, char **argv)
 {

@@ -4,6 +4,7 @@ import TALib
 
 let streamRegistration: [String: StreamBinding] = [
     "ACOS": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.acosLookback()
@@ -24,6 +25,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "ADD": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.addLookback()
@@ -45,6 +47,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "ASIN": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.asinLookback()
@@ -65,6 +68,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "ATAN": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.atanLookback()
@@ -85,6 +89,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "AVGDEV": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.avgdevLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -106,6 +111,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "AVGPRICE": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.avgpriceLookback()
@@ -129,6 +135,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "BETA": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.betaLookback(period: try fields.integer("optInTimePeriod", default: 5))
@@ -150,7 +157,588 @@ let streamRegistration: [String: StreamBinding] = [
             )
         }
     ),
+    "CDL2CROWS": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdl2crowsLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDL2CROWS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDL2CROWS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDL2CROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDL3BLACKCROWS": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdl3blackcrowsLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDL3BLACKCROWS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDL3BLACKCROWS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDL3BLACKCROWSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDL3INSIDE": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdl3insideLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDL3INSIDE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDL3INSIDE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDL3INSIDEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDL3LINESTRIKE": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdl3linestrikeLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDL3LINESTRIKE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDL3LINESTRIKE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDL3LINESTRIKEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDL3OUTSIDE": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdl3outsideLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDL3OUTSIDE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDL3OUTSIDE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDL3OUTSIDEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDL3STARSINSOUTH": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdl3starsinsouthLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDL3STARSINSOUTH(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDL3STARSINSOUTH(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDL3STARSINSOUTHAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDL3WHITESOLDIERS": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdl3whitesoldiersLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDL3WHITESOLDIERS(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDL3WHITESOLDIERS(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDL3WHITESOLDIERSAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLABANDONEDBABY": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.cdlabandonedbabyLookback(penetration: try fields.real("optInPenetration", default: 0.3))
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.3)
+            try leg.checkShortHistory { _ = try context.openCDLABANDONEDBABY(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            let stream = try context.openCDLABANDONEDBABY(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
+            let filled = try context.openCDLABANDONEDBABYAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLADVANCEBLOCK": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdladvanceblockLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLADVANCEBLOCK(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLADVANCEBLOCK(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLADVANCEBLOCKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLBELTHOLD": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlbeltholdLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLBELTHOLD(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLBELTHOLD(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLBELTHOLDAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLBREAKAWAY": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlbreakawayLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLBREAKAWAY(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLBREAKAWAY(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLBREAKAWAYAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLCLOSINGMARUBOZU": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlclosingmarubozuLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLCLOSINGMARUBOZU(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLCLOSINGMARUBOZU(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLCLOSINGMARUBOZUAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLCONCEALBABYSWALL": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlconcealbabyswallLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLCONCEALBABYSWALL(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLCONCEALBABYSWALL(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLCONCEALBABYSWALLAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLCOUNTERATTACK": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlcounterattackLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLCOUNTERATTACK(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLCOUNTERATTACK(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLCOUNTERATTACKAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLDARKCLOUDCOVER": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.cdldarkcloudcoverLookback(penetration: try fields.real("optInPenetration", default: 0.5))
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.5)
+            try leg.checkShortHistory { _ = try context.openCDLDARKCLOUDCOVER(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            let stream = try context.openCDLDARKCLOUDCOVER(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
+            let filled = try context.openCDLDARKCLOUDCOVERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLDOJISTAR": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdldojistarLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLDOJISTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLDOJISTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLDOJISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLDRAGONFLYDOJI": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdldragonflydojiLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLDRAGONFLYDOJI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLDRAGONFLYDOJI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLDRAGONFLYDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLENGULFING": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlengulfingLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLENGULFING(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLENGULFING(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLENGULFINGAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLEVENINGDOJISTAR": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.cdleveningdojistarLookback(penetration: try fields.real("optInPenetration", default: 0.3))
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.3)
+            try leg.checkShortHistory { _ = try context.openCDLEVENINGDOJISTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            let stream = try context.openCDLEVENINGDOJISTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
+            let filled = try context.openCDLEVENINGDOJISTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLEVENINGSTAR": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            try context.cdleveningstarLookback(penetration: try fields.real("optInPenetration", default: 0.3))
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            let optInPenetration = try fields.real("optInPenetration", default: 0.3)
+            try leg.checkShortHistory { _ = try context.openCDLEVENINGSTAR(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset)), penetration: optInPenetration) }
+            let stream = try context.openCDLEVENINGSTAR(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)), penetration: optInPenetration)
+            let filled = try context.openCDLEVENINGSTARAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose, penetration: optInPenetration)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLGAPSIDESIDEWHITE": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlgapsidesidewhiteLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLGAPSIDESIDEWHITE(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLGAPSIDESIDEWHITE(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLGAPSIDESIDEWHITEAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLGRAVESTONEDOJI": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlgravestonedojiLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLGRAVESTONEDOJI(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLGRAVESTONEDOJI(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLGRAVESTONEDOJIAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLHAMMER": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlhammerLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLHAMMER(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLHAMMER(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLHAMMERAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
+    "CDLHANGINGMAN": StreamBinding(
+        stabilizationFunction: nil,
+        comparison: .exact,
+        lookback: { context, fields in
+            context.cdlhangingmanLookback()
+        },
+        replay: { context, fields, leg, comparison in
+            let inOpen = try leg.inputs[0].realValues()
+            let inHigh = try leg.inputs[1].realValues()
+            let inLow = try leg.inputs[2].realValues()
+            let inClose = try leg.inputs[3].realValues()
+            try leg.checkShortHistory { _ = try context.openCDLHANGINGMAN(open: Array(inOpen.prefix(leg.offset)), high: Array(inHigh.prefix(leg.offset)), low: Array(inLow.prefix(leg.offset)), close: Array(inClose.prefix(leg.offset))) }
+            let stream = try context.openCDLHANGINGMAN(open: Array(inOpen.prefix(leg.warmup)), high: Array(inHigh.prefix(leg.warmup)), low: Array(inLow.prefix(leg.warmup)), close: Array(inClose.prefix(leg.warmup)))
+            let filled = try context.openCDLHANGINGMANAndFill(open: inOpen, high: inHigh, low: inLow, close: inClose)
+            return try leg.verify(
+                stream: stream, filled: filled.stream, fillOffset: filled.result.outputOffset,
+                fillValues: { values in [.integer(values)] }(filled.result.values), comparison: comparison,
+                outputRange: \.outputRange, value: { (value: Int) in [.integer(value)] }, lastValue: \.value,
+                peek: { stream, index in try stream.peek(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                update: { stream, index in try stream.update(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index]) },
+                rejection: ("inOpen", { stream, index in _ = try stream.update(open: .nan, high: inHigh[index], low: inLow[index], close: inClose[index]) })
+            )
+        }
+    ),
     "CEIL": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.ceilLookback()
@@ -171,6 +759,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CORREL": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.correlLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -193,6 +782,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "COS": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.cosLookback()
@@ -213,6 +803,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "COSH": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.coshLookback()
@@ -233,6 +824,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "CUMSUM": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.cumsumLookback()
@@ -253,6 +845,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "DIV": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.divLookback()
@@ -274,6 +867,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "EXP": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.expLookback()
@@ -294,6 +888,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "FLOOR": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.floorLookback()
@@ -314,6 +909,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "HA": StreamBinding(
+        stabilizationFunction: UnstableFunction(rawValue: 25),
         comparison: .exact,
         lookback: { context, fields in
             context.haLookback()
@@ -337,6 +933,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "KURTOSIS": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.kurtosisLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -358,6 +955,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LINEARREG": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.linearregLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -379,6 +977,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LINEARREG_ANGLE": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             try context.linearreg_angleLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -400,6 +999,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LINEARREG_INTERCEPT": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.linearreg_interceptLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -421,6 +1021,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LINEARREG_SLOPE": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.linearreg_slopeLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -442,6 +1043,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LN": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.lnLookback()
@@ -462,6 +1064,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "LOG10": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.log10Lookback()
@@ -482,6 +1085,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MAX": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.maxLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -503,6 +1107,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MAXINDEX": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.maxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -524,6 +1129,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MEDIAN": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.medianLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -545,6 +1151,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MEDPRICE": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.medpriceLookback()
@@ -566,6 +1173,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MIN": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.minLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -587,6 +1195,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MININDEX": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.minindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -608,6 +1217,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MINMAX": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.minmaxLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -629,6 +1239,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MINMAXINDEX": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.minmaxindexLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -650,6 +1261,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "MULT": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.multLookback()
@@ -671,6 +1283,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "PERCENTILE": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.percentileLookback(period: try fields.integer("optInTimePeriod", default: 100), percentile: try fields.real("optInPercentile", default: 50.0))
@@ -693,6 +1306,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "PERCENTRANK": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.percentrankLookback(period: try fields.integer("optInTimePeriod", default: 100))
@@ -714,6 +1328,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SIN": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.sinLookback()
@@ -734,6 +1349,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SINH": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.sinhLookback()
@@ -754,6 +1370,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SQRT": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.sqrtLookback()
@@ -774,6 +1391,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "STDDEV": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.stddevLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
@@ -796,6 +1414,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SUB": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.subLookback()
@@ -817,6 +1436,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "SUM": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.sumLookback(period: try fields.integer("optInTimePeriod", default: 30))
@@ -838,6 +1458,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "TAN": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.tanLookback()
@@ -858,6 +1479,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "TANH": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .transcendental,
         lookback: { context, fields in
             context.tanhLookback()
@@ -878,6 +1500,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "TSF": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.tsfLookback(period: try fields.integer("optInTimePeriod", default: 14))
@@ -899,6 +1522,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "TYPPRICE": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.typpriceLookback()
@@ -921,6 +1545,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "VAR": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             try context.varLookback(period: try fields.integer("optInTimePeriod", default: 5), nbDev: try fields.real("optInNbDev", default: 1.0))
@@ -943,6 +1568,7 @@ let streamRegistration: [String: StreamBinding] = [
         }
     ),
     "WCLPRICE": StreamBinding(
+        stabilizationFunction: nil,
         comparison: .exact,
         lookback: { context, fields in
             context.wclpriceLookback()

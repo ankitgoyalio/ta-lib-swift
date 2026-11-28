@@ -1,6 +1,7 @@
 import TALib
 
 func batchCDLDOJI(_ params: Parameters) throws -> [String: Any] {
+    let context = try params.calculationContext()
     let start = try require(params.startIdx)
     let end = try require(params.endIdx)
     let inputs: [String: NumericSeries] = try [

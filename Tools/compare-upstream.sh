@@ -68,5 +68,23 @@ for function in $functions; do
         printf 'Metadata comparison failed for %s: %s\n' "$function" "$metadata" >&2
         exit 1
     fi
-    ./ta_regtest --codegen --language=swift --function="$function" --seed=42
 done
+
+# The C driver accepts comma-separated exact names for Swift. Keep each
+# filter below its 1024-byte parser limit as the manifest union grows.
+filters=$(printf '%s\n' "$functions" | awk '
+    length(filter) + length($0) + 1 > 900 { print filter; filter = "" }
+    { filter = filter == "" ? $0 : filter "," $0 }
+    END { if (filter != "") print filter }
+')
+for filter in $filters; do
+    ./ta_regtest --codegen --language=swift --function="$filter" --seed=42
+done
+
+candles=$(printf '%s\n' "$functions" | awk '/^CDL/')
+if [ -n "$candles" ]; then
+    # Selected canonical identifiers are separate arguments.
+    # shellcheck disable=SC2086
+    python3 "$root/Tools/Regression/compare-candle-scenarios.py" \
+        "$staging" "$build/libta-lib.a" "$build/bin/ta_codegen_serve_swift" $candles
+fi

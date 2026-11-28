@@ -37,6 +37,12 @@ fn bind_children(value: &Expr) -> Result<Expr, String> {
             let arguments = args.iter().map(expression).collect::<Result<Vec<_>, _>>()?.join(", ");
             Expr::Var(format!("resolved{child}Lookback({arguments})"))
         },
+        Expr::Var(name) => crate::swift_kernel::candle::setting_property(name, "avgPeriod")
+            .map_or_else(|| value.clone(), |setting| Expr::Var(format!("candleSettings.{setting}.averagePeriod"))),
+        Expr::FuncCall(name, args) if matches!(name.as_str(), "min" | "max") => {
+            let arguments = args.iter().map(expression).collect::<Result<Vec<_>, _>>()?.join(", ");
+            Expr::Var(format!("Swift.{name}({arguments})"))
+        },
         Expr::BinOp(left, op, right) => Expr::BinOp(
             Box::new(bind_children(left)?), op.clone(), Box::new(bind_children(right)?),
         ),

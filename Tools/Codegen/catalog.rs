@@ -90,11 +90,14 @@ fn emit(
     if path.is_file() {
         source.push_str(&fs::read_to_string(path).map_err(|error| error.to_string())?);
     } else if let StreamPlan::Loop(model) = plan {
-        if let Some(extrema) = crate::extrema::emit(function, row, model) {
-            source.push_str(&extrema);
+        let kernel = if function.is_candlestick() {
+            crate::swift_kernel::candle_kernel::emit(function, model)?
+        } else if let Some(extrema) = crate::extrema::emit(function, row, model) {
+            extrema
         } else {
-            source.push_str(&crate::pointwise::emit(function, model, helpers)?);
-        }
+            crate::pointwise::emit(function, model, helpers)?
+        };
+        source.push_str(&kernel);
     } else if let StreamPlan::Composed(composed) = plan {
         let child = composed.subs.first().ok_or("missing composed child")?.callee.to_uppercase();
         let child = definitions.get(child.as_str()).ok_or("unknown composed child")?;

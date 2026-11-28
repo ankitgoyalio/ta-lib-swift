@@ -19,7 +19,7 @@ impl Registration {
 
     pub fn register(&mut self, function: &FuncDef, row: &FuncRow) {
         let signature = Signature::new(row).unwrap_or_else(|error| panic!("{}: {error}", row.name));
-        self.swift(function, &signature);
+        self.swift(function, &signature, row);
         self.c(function, &signature, row);
     }
 
@@ -34,11 +34,12 @@ impl Registration {
         )).unwrap();
     }
 
-    fn swift(&mut self, function: &FuncDef, sig: &Signature) {
+    fn swift(&mut self, function: &FuncDef, sig: &Signature, row: &FuncRow) {
         let name = &function.name;
         let method = name.to_lowercase();
         let lane = if function.flags.iter().any(|flag| flag == "uses_transcendental") { "transcendental" } else { "exact" };
-        let mut source = format!("    {name:?}: StreamBinding(\n        comparison: .{lane},\n        lookback: {{ context, fields in\n");
+        let unstable = row.unst.as_ref().map_or_else(|| "nil".into(), |id| format!("UnstableFunction(rawValue: {})", id.value));
+        let mut source = format!("    {name:?}: StreamBinding(\n        stabilizationFunction: {unstable},\n        comparison: .{lane},\n        lookback: {{ context, fields in\n");
         let options = joined(sig.options.iter().map(|opt| format!(
             "{}: try fields.{}({:?}, default: {})", opt.label, opt.kind, opt.name, opt.default)));
         let check = if sig.options.is_empty() { "" } else { "try " };

@@ -2,22 +2,15 @@ import Foundation
 import TALib
 
 struct StreamBinding: Sendable {
+    let stabilizationFunction: UnstableFunction?
     let comparison: ComparisonLane
     let lookback: @Sendable (CalculationContext, WireFields) throws -> Int
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
 }
 
-func catalogContext(_ identifier: String, stabilization: Int?) throws -> CalculationContext {
-    guard identifier == "HA", let stabilization else { return .default }
-    switch stabilization {
-    case 100_000_004: return CalculationContext(haStabilization: .automaticPrecision4)
-    case 100_000_008: return CalculationContext(haStabilization: .automaticPrecision8)
-    default: return CalculationContext(haStabilization: try Stabilization(bars: stabilization))
-    }
-}
-
 func catalogBatch(_ identifier: String, _ request: Request) throws -> [String: Any] {
-    let context = try catalogContext(identifier, stabilization: request.params.unstablePeriod)
+    let stabilizationFunction = streamRegistration[identifier]?.stabilizationFunction
+    let context = try request.params.calculationContext(stabilizationFunction: stabilizationFunction)
     let metadata = try require(context.metadata(for: identifier))
     let start = try require(request.params.startIdx)
     let end = try require(request.params.endIdx)
@@ -58,7 +51,7 @@ func catalogBatch(_ identifier: String, _ request: Request) throws -> [String: A
 }
 
 func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: StreamBinding) throws -> [String: Any] {
-    let context = try catalogContext(identifier, stabilization: request.params.unstablePeriod)
+    let context = try request.params.calculationContext(stabilizationFunction: binding.stabilizationFunction)
     let metadata = try require(context.metadata(for: identifier))
     let count = try require(request.params.gen_n)
     let lookback = try binding.lookback(context, request.fields)

@@ -24,7 +24,7 @@ func dispatch(_ request: Request) throws -> [String: Any] {
     let params = request.params
     switch request.method {
     case "TA_GetRuntimeInfo":
-        let keys = ["vmath", "vmath.transcendental", "count.initialize", "count.shutdown"]
+        let keys = ["vmath.transcendental", "count.initialize", "count.shutdown"]
         return ["retCode": keys.contains(params.key ?? "") ? 0 : 2, "value": 0]
     case "TA_SMA":
         return try batch(params)
@@ -36,12 +36,12 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         return try batchCDLDOJI(params)
     case "abstract_get_lookback":
         if params.funcName == "CDLDOJI" {
-            return ["retCode": 0, "lookback": context.cdldojiLookback()]
+            return ["retCode": 0, "lookback": try params.calculationContext().cdldojiLookback()]
         }
         if params.funcName == "MACD" { return try lookbackMACD(params) }
         if let identifier = params.funcName, let binding = streamRegistration[identifier] {
             do {
-                let settings = try catalogContext(identifier, stabilization: params.unstablePeriod)
+                let settings = try params.calculationContext(stabilizationFunction: binding.stabilizationFunction)
                 return ["retCode": 0, "lookback": try binding.lookback(settings, request.fields)]
             } catch let error as CalculationError {
                 return ["retCode": retCode(error), "lookback": -1]
@@ -50,6 +50,8 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         return try lookback(params)
     case "catalog_metadata":
         return try verifyCatalogMetadata(require(params.funcName))
+    case "candle_scenario_stream":
+        return try verifyCandleScenario(request)
     case "fuzz_in_hash":
         return ["in_hash": try runReference(["hash"] + params.corpusArguments()).first ?? ""]
     case "stream_verify":

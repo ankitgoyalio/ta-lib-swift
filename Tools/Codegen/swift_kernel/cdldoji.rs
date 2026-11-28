@@ -66,15 +66,9 @@ pub fn emit(inputs: &Path, revision: &str) -> String {
 }
 
 pub(super) fn candle_expression(name: &str, args: &[Expr], render: impl Fn(&Expr) -> String) -> String {
-    match (name, args) {
-        ("ta_realbody", [close, open]) => format!("abs({} - {})", render(close), render(open)),
-        ("ta_candlerange", [Expr::Var(setting), prices @ ..])
-            if setting == "BodyDoji_rangeType" && prices.len() == 4 =>
-            format!("setting.measure({})", prices.iter().map(render).collect::<Vec<_>>().join(", ")),
-        ("ta_candleaverage", [Expr::Var(range), Expr::Var(period), Expr::Var(factor), values @ ..])
-            if range == "BodyDoji_rangeType" && period == "BodyDoji_avgPeriod"
-                && factor == "BodyDoji_factor" && values.len() == 5 =>
-            format!("setting.threshold({})", values.iter().map(render).collect::<Vec<_>>().join(", ")),
-        _ => panic!("unsupported Swift call: {name}({args:?})"),
-    }
+    super::candle::expression(name, args, render, |property| {
+        assert_eq!(property, "bodyDoji");
+        "setting".into()
+    })
+    .unwrap_or_else(|| panic!("unsupported Swift call: {name}({args:?})"))
 }

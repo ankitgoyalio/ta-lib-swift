@@ -46,7 +46,8 @@ out-of-tree example of the upstream `ta_codegen` crate. It reuses the upstream
 YAML and C parsers and streaming analysis, then lowers the batch and streaming
 statements into Swift. The backend lowers SMA's rolling sum, EMA's
 recursive state with automatic stabilization, MACD's three EMA passes, and
-CDLDOJI's derived candle-range ring. It rejects unsupported IR.
+the candle Loop family’s lagged inputs and derived range rings. It rejects
+unsupported IR.
 
 Each `Tools/Codegen/manifests/<issue-number>.txt` lists one canonical
 function identifier per line. The generator loads the pinned catalog, resolves the C
@@ -68,6 +69,11 @@ The Swift override defines a Sendable `<NAME>Kernel` with these operations.
   returns the generated scalar or named result, wrapped in an optional for
   warm-up observations. It must return a value at and after Lookback.
 - `func peek(in…: …, index: Int)` previews the next result from read-only state.
+
+Candle kernels use `static func open(context:in…:optIn…:range:emit:)` to replay
+the validated history in the Stream body’s seed order and capture its bounded
+state. The emitted observations drive both Open and OpenAndFill. Their
+single-bar update returns the result directly.
 
 Use upstream argument names in kernel signatures. The generated public API uses
 Swift labels and validates complete input observations before calling the kernel.
@@ -106,11 +112,13 @@ prototype functions, EMA and MACD check
 fixed and automatic stabilization, range-specific seeding, and insufficient
 warm-up history. The MACD replay compares all three outputs bit for bit.
 CDLDOJI checks integer outputs and offsets at default and custom settings,
-including a zero average period.
+including a zero average period. The generated candlestick patterns also run
+the pinned predicate cases with five settings rows and exact Batch, Lookback,
+Open, OpenAndFill, Update and Peek checks. These fixtures use Python 3.
 The development adapter does not use C buffer capacity, single-precision entry
-points, global configuration mutation, or the C backend's raw predicate probe.
-Swift's immutable settings and public validation are exercised through its
-calculation APIs. The patch is applied to the build copy.
+points, or global configuration mutation. Swift's immutable settings and public
+validation are exercised through its calculation APIs. The patch is applied
+to the build copy.
 
 Run the pinned reference's own C regression suite from its build directory.
 

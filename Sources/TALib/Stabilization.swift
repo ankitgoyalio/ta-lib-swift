@@ -24,13 +24,49 @@ public struct Stabilization: Equatable, Sendable {
     }
 }
 
+/// IDs of the TA-Lib functions with configurable stabilization.
+public enum UnstableFunction: Int, Sendable {
+    case adx = 0
+    case atr = 2
+    case cmo = 3
+    case dx = 4
+    case ema = 5
+    case htDcperiod = 6
+    case htDcphase = 7
+    case htPhasor = 8
+    case htSine = 9
+    case htTrendline = 10
+    case htTrendmode = 11
+    case kama = 13
+    case mama = 14
+    case minusDi = 16
+    case minusDm = 17
+    case natr = 18
+    case plusDi = 19
+    case plusDm = 20
+    case rsi = 21
+    case t3 = 23
+    case rma = 24
+    case ha = 25
+    case rvi = 26
+    case frama = 27
+    case mcgd = 28
+    case vidya = 29
+    case stc = 30
+    case swakGauss = 31
+    case swakButter = 32
+    case swakHp = 33
+    case swak2php = 34
+    case swakBp = 35
+    case fisher = 36
+}
+
 extension Stabilization {
-    var heikinAshiBars: Int {
-        // The pinned HA lookback rounds up 13 * K / 9 for each accuracy.
+    func resolve(precision4: @autoclosure () -> Int, precision8: @autoclosure () -> Int) -> Int {
         switch mode {
         case let .bars(count): count
-        case .automaticPrecision4: (13 * 10 + 8) / 9
-        case .automaticPrecision8: (13 * 19 + 8) / 9
+        case .automaticPrecision4: precision4()
+        case .automaticPrecision8: precision8()
         }
     }
 }
