@@ -13,6 +13,7 @@ use ta_codegen_lib::streaming;
 
 mod catalog;
 mod composed;
+mod dual_mode;
 mod swift_lookback;
 mod pointwise;
 mod regression;

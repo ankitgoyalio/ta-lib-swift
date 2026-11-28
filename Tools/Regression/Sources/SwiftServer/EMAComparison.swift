@@ -1,13 +1,15 @@
 import TALib
 
 func emaContext(stabilization: Int) throws -> CalculationContext {
-    let setting: Stabilization
-    switch stabilization {
-    case 100_000_004: setting = .automaticPrecision4
-    case 100_000_008: setting = .automaticPrecision8
-    default: setting = try Stabilization(bars: stabilization)
+    try CalculationContext(emaStabilization: wireStabilization(stabilization))
+}
+
+func wireStabilization(_ value: Int) throws -> Stabilization {
+    switch value {
+    case 100_000_004: .automaticPrecision4
+    case 100_000_008: .automaticPrecision8
+    default: try Stabilization(bars: value)
     }
-    return CalculationContext(emaStabilization: setting)
 }
 
 func verifyEMA(_ params: Parameters) throws -> [String: Any] {

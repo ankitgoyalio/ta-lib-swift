@@ -1,0 +1,45 @@
+// The first C Loop output falls back to zero, regardless of the skipped
+// bars. Later degenerate bars carry forward the last published DX.
+struct DXKernel: Sendable {
+    private let lookback: Int
+    private let period: Int
+    private var totals: DirectionalTotals
+    private var previous = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        lookback = context.resolvedDXLookback(period)
+        totals = DirectionalTotals(period: period)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        let seed = range.lowerBound - kernel.lookback
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(
+                inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed
+            ) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        var next = totals
+        next.update(high: inHigh, low: inLow, close: inClose, seed: false)
+        return next.index ?? previous
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        totals.update(high: inHigh, low: inLow, close: inClose, seed: index < period)
+        guard index >= lookback else { return nil }
+        previous = totals.index ?? previous
+        return previous
+    }
+}

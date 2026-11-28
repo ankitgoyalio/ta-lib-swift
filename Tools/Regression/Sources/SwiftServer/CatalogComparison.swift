@@ -2,12 +2,19 @@ import Foundation
 import TALib
 
 struct StreamBinding: Sendable {
+    var unstableFunction: UnstableFunction? = nil
     let comparison: ComparisonLane
     let lookback: @Sendable (CalculationContext, WireFields) throws -> Int
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
+
+    func context(for params: Parameters) throws -> CalculationContext {
+        guard let unstableFunction, let value = params.unstablePeriod else { return .default }
+        return try CalculationContext(stabilization: [unstableFunction: wireStabilization(value)])
+    }
 }
 
-func catalogBatch(_ identifier: String, _ request: Request) throws -> [String: Any] {
+func catalogBatch(_ identifier: String, _ request: Request, _ binding: StreamBinding) throws -> [String: Any] {
+    let context = try binding.context(for: request.params)
     let metadata = try require(context.metadata(for: identifier))
     let start = try require(request.params.startIdx)
     let end = try require(request.params.endIdx)
@@ -48,6 +55,7 @@ func catalogBatch(_ identifier: String, _ request: Request) throws -> [String: A
 }
 
 func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: StreamBinding) throws -> [String: Any] {
+    let context = try binding.context(for: request.params)
     let metadata = try require(context.metadata(for: identifier))
     let count = try require(request.params.gen_n)
     let lookback = try binding.lookback(context, request.fields)
@@ -79,7 +87,7 @@ func verifyCatalogStream(_ identifier: String, _ request: Request, _ binding: St
         checks.bars += checked.bars
         checks.fillBars += checked.fillBars
     }
-    if checks.legs == 0 { return ["ok": 1, "legs": 0] }
+    if checks.legs == 0 { return ["ok": 1, "peek_ok": 1, "legs": 0] }
     var response = checks.response
     response["beg"] = lookback
     response["nb"] = count - lookback

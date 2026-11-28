@@ -85,7 +85,7 @@ fn emit(
         }
     }
     source.push_str(&format!("// C stream plan: {}\n\nimport Darwin\n\n", plan_name(plan)));
-    source.push_str(&crate::swift_api::emit(function, row)?);
+    source.push_str(&crate::swift_api::emit(function, row, helpers)?);
     let path = root.join("swift_kernel").join(format!("{name}.swift.kernel"));
     if path.is_file() {
         source.push_str(&fs::read_to_string(path).map_err(|error| error.to_string())?);
@@ -95,6 +95,10 @@ fn emit(
         let child = composed.subs.first().ok_or("missing composed child")?.callee.to_uppercase();
         let child = definitions.get(child.as_str()).ok_or("unknown composed child")?;
         source.push_str(&crate::composed::emit(composed, child)?);
+    } else if let StreamPlan::DualMode(plan) = plan {
+        let path = root.join("swift_kernel").join(format!("{name}.swift.dual"));
+        let arms = fs::read_to_string(path).map_err(|error| format!("missing dual-mode arm lowering: {error}"))?;
+        source.push_str(&crate::dual_mode::emit(plan, arms.trim_end())?);
     } else {
         return Err("no lowering for this stream plan".into());
     }

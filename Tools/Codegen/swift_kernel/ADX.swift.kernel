@@ -1,0 +1,58 @@
+// The C Loop seeds ADX from one period of DX values after the initial
+// directional sums. Degenerate bars add zero to the seed and retain an
+// initialized ADX. Batch seeds relative to the requested start.
+struct ADXKernel: Sendable {
+    private let lookback: Int
+    private let period: Int
+    private let inversePeriod: Double
+    private var totals: DirectionalTotals
+    private var sum = 0.0
+    private var average = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        lookback = context.resolvedADXLookback(period)
+        inversePeriod = 1 / Double(period)
+        totals = DirectionalTotals(period: period)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        let seed = range.lowerBound - kernel.lookback
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(
+                inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed
+            ) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        var copy = self
+        return copy.advance(inHigh: inHigh, inLow: inLow, inClose: inClose, index: index)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        let value = advance(inHigh: inHigh, inLow: inLow, inClose: inClose, index: index)
+        return index >= lookback ? value : nil
+    }
+
+    private mutating func advance(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        totals.update(high: inHigh, low: inLow, close: inClose, seed: index < period)
+        let seedEnd = 2 * period - 1
+        if index >= period && index <= seedEnd {
+            if let dx = totals.index { sum += dx }
+            if index == seedEnd { average = sum / Double(period) }
+        } else if index > seedEnd, let dx = totals.index {
+            average -= (average - dx) * inversePeriod
+        }
+        return average
+    }
+}

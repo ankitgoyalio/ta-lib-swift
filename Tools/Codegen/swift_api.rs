@@ -90,7 +90,7 @@ fn list(parts: impl IntoIterator<Item = String>) -> String {
     if parts.is_empty() { String::new() } else { format!("{parts}, ") }
 }
 
-pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
+pub fn emit(function: &FuncDef, row: &FuncRow, helpers: &ta_codegen_lib::helper_registry::HelperRegistry) -> Result<String, String> {
     let sig = Signature::new(row)?;
     let name = &row.name;
     let method = name.to_lowercase();
@@ -138,7 +138,7 @@ pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
     let throws = if options.is_empty() { "" } else { " throws" };
     let check = if options.is_empty() { "" } else { "try " };
     let lookback = match function.lookback.as_ref() {
-        Some(LookbackExpr::Code(body)) => crate::swift_lookback::body(body, "        ")?,
+        Some(LookbackExpr::Code(body)) => crate::swift_lookback::body(body, "        ", helpers)?,
         _ => return Err("unsupported Lookback declaration".into()),
     };
     if function.has_display_shift() {

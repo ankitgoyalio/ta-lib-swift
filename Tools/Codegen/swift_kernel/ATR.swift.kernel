@@ -1,0 +1,30 @@
+// The C Loop skips stabilization after seeding the initial average.
+struct ATRKernel: Sendable {
+    private let lookback: Int
+    private var average: AverageTrueRangeState
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        lookback = context.resolvedATRLookback(optInTimePeriod)
+        average = AverageTrueRangeState(period: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        AverageTrueRangeState.batch(
+            high: inHigh, low: inLow, close: inClose, period: optInTimePeriod,
+            lookback: context.resolvedATRLookback(optInTimePeriod), range: range,
+            output: { average, _ in average }
+        )
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        average.peek(high: inHigh, low: inLow)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        let value = average.update(high: inHigh, low: inLow, close: inClose, index: index)
+        return index >= lookback ? value : nil
+    }
+}
