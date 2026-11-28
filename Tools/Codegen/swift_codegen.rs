@@ -3,6 +3,8 @@
 mod swift_kernel;
 #[path = "swift_kernel/ema.rs"]
 mod ema;
+#[path = "swift_kernel/macd.rs"]
+mod macd;
 
 use std::path::Path;
 use ta_codegen_lib::ir::{BinOp, Expr, LookbackExpr, ParamType, Statement, VarType};
@@ -15,6 +17,7 @@ fn main() {
     let revision = args.next().expect("upstream revision");
     match args.next().as_deref() {
         Some("SMA") => print!("{}", generate_sma(Path::new(&inputs), &revision)),
+        Some("MACD") => print!("{}", macd::generate(Path::new(&inputs), &revision)),
         Some("EMA") => print!("{}", ema::generate(Path::new(&inputs), &revision)),
         Some("CDLDOJI") => print!("{}", swift_kernel::cdldoji::emit(Path::new(&inputs), &revision)),
         _ => panic!("expected supported function identifier"),

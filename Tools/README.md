@@ -44,8 +44,8 @@ swift test
 out-of-tree example of the upstream `ta_codegen` crate. It reuses the upstream
 YAML and C parsers and streaming analysis, then lowers the batch and streaming
 statements into Swift. The backend lowers SMA's rolling sum, EMA's
-recursive state with automatic stabilization, and CDLDOJI's derived candle-range
-ring. It rejects unsupported IR.
+recursive state with automatic stabilization, MACD's three EMA passes, and
+CDLDOJI's derived candle-range ring. It rejects unsupported IR.
 
 To extend the prototype, add a function emitter and template under
 `Tools/Codegen`. Keep generated functions in individual files under
@@ -69,10 +69,11 @@ streaming corpus to Swift and compares Open, Update, Peek and OpenAndFill
 through public APIs against a C sidecar using the pinned corpus generator and
 reference stream. Both transports preserve floating-point bits.
 
-The Swift comparison covers SMA, EMA, and CDLDOJI. EMA checks fixed and automatic
-stabilization, range-specific seeding, and insufficient warm-up history.
-CDLDOJI checks integer outputs
-and offsets at default and custom settings, including a zero average period.
+The Swift comparison covers SMA, EMA, MACD, and CDLDOJI. EMA and MACD check
+fixed and automatic stabilization, range-specific seeding, and insufficient
+warm-up history. The MACD replay compares all three outputs bit for bit.
+CDLDOJI checks integer outputs and offsets at default and custom settings,
+including a zero average period.
 The development adapter skips C buffer capacity, single-precision APIs and
 probes outside the implemented functions. The patch is applied to the build copy.
 

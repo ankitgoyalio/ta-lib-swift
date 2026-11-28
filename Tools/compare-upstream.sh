@@ -38,9 +38,10 @@ swift_bin=$(swift build --package-path "$root/Tools/Regression" --scratch-path "
 cp "$swift_bin/SwiftServer" "$build/bin/ta_codegen_serve_swift"
 cc -O2 -ffp-contract=off -I "$staging/include" -I "$staging/src/tools/ta_regtest" \
     "$root/Tools/Regression/reference.c" "$root/Tools/Regression/ema_reference.c" \
-    "$root/Tools/Regression/cdldoji_reference.c" "$build/libta-lib.a" -o "$build/bin/ta_swift_reference"
+    "$root/Tools/Regression/cdldoji_reference.c" "$root/Tools/Regression/macd_reference.c" \
+    "$build/libta-lib.a" -o "$build/bin/ta_swift_reference"
 
 cd "$build/bin"
-for function in SMA EMA CDLDOJI; do
+for function in SMA EMA CDLDOJI MACD; do
     ./ta_regtest --codegen --language=swift --function="$function" --seed=42
 done

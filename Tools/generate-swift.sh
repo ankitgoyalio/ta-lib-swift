@@ -14,14 +14,14 @@ fi
 staging=$(mktemp -d "${TMPDIR:-/tmp}/ta-swift-codegen.XXXXXXXX")
 trap 'rm -rf "$staging"' EXIT
 git -C "$upstream" archive HEAD ta_codegen/generator ta_codegen/input/sma ta_codegen/input/ema \
-    ta_codegen/input/cdldoji ta_codegen/input/helpers rust-toolchain.toml | tar -xf - -C "$staging"
+    ta_codegen/input/macd ta_codegen/input/cdldoji ta_codegen/input/helpers rust-toolchain.toml | tar -xf - -C "$staging"
 cp -R "$root/Tools/Codegen/." "$staging/ta_codegen/generator/examples/"
 export CARGO_TARGET_DIR="$root/.build/swift-codegen"
 cd "$staging/ta_codegen/generator"
-for function in SMA EMA CDLDOJI; do
+for function in SMA EMA CDLDOJI MACD; do
     cargo run --locked --example swift_codegen -- "$staging/ta_codegen/input" "$revision" "$function" > "$staging/$function.swift"
 done
-for function in SMA EMA CDLDOJI; do
+for function in SMA EMA CDLDOJI MACD; do
     target="$root/Sources/TALib/Generated/$function.swift"
     case "${2:-}" in
         "") cp "$staging/$function.swift" "$target" ;;

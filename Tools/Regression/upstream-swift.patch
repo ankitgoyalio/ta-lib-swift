@@ -37,29 +37,35 @@
 +    if( !codegen_filter_matches(ctx, funcInfo->name) ) return;
 @@ -4375 +4391 @@
 -    static const char *const FUNCS[] = { "TA_SMA", "TA_BBANDS", "TA_AD" };
-+    static const char *const FUNCS[] = { "TA_SMA", "TA_BBANDS", "TA_AD", "TA_EMA" };
-@@ -4382,0 +4399,8 @@
-+        /* Swift currently supports SMA and EMA in these validation probes. */
++    static const char *const FUNCS[] = { "TA_SMA", "TA_BBANDS", "TA_AD", "TA_EMA", "TA_MACD" };
+@@ -4382,0 +4399,9 @@
++        /* These are the functions Swift covers in the index and period probes. */
 +        if( strcmp(lang->name, "swift") == 0 )
 +        {
-+            if( strcmp(FUNCS[f], "TA_SMA") != 0 && strcmp(FUNCS[f], "TA_EMA") != 0 )
++            if( strcmp(FUNCS[f], "TA_SMA") != 0 && strcmp(FUNCS[f], "TA_EMA") != 0
++                && strcmp(FUNCS[f], "TA_MACD") != 0 )
 +                continue;
 +        }
-+        else if( strcmp(FUNCS[f], "TA_EMA") == 0 )
++        else if( strcmp(FUNCS[f], "TA_EMA") == 0 || strcmp(FUNCS[f], "TA_MACD") == 0 )
 +            continue;
-@@ -5021 +5045 @@
+@@ -4413 +4438,3 @@
+-                pos = codegen_appendf(reqBuf, JSON_BUF_SIZE, pos, "%s", tc->extraParams);
++                const char *extraParams = strcmp(FUNCS[f], "TA_MACD") == 0
++                    ? ",\"optInSignalPeriod\":0" : tc->extraParams;
++                pos = codegen_appendf(reqBuf, JSON_BUF_SIZE, pos, "%s", extraParams);
+@@ -5021 +5048 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5044 +5068 @@
+@@ -5044 +5071 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5056 +5080 @@
+@@ -5056 +5083 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5069 +5093 @@
+@@ -5069 +5096 @@
 -    if( ctx.error == TA_TEST_PASS )
 +    if( ctx.error == TA_TEST_PASS && strcmp(lang->name, "swift") != 0 )
-@@ -5452,0 +5477,11 @@
+@@ -5452,0 +5480,11 @@
 +    if( strcmp(lang->name, "swift") == 0 )
 +    {
 +        if( ctx.passed == 0 || ctx.streamLegs == 0 )
@@ -71,15 +77,15 @@
 +               ctx.streamLegs, ctx.streamPeekProbes);
 +    }
 +
-@@ -10119,0 +10155,3 @@
+@@ -10119,0 +10158,3 @@
 +        /* Swift is opt-in while it ships a partial catalog. */
 +        if( strcmp(ALL_LANGUAGES[i].name, "swift") == 0 && languageFilter == NULL )
 +            continue;
-@@ -10336 +10374,3 @@
+@@ -10336 +10377,3 @@
 -                if( g_codegenCompared[li] > 0 && g_slackCalls[li] == 0 )
 +                /* Swift returns owned results and has no caller-provided buffers. */
 +                if( strcmp(ALL_LANGUAGES[li].name, "swift") != 0
 +                    && g_codegenCompared[li] > 0 && g_slackCalls[li] == 0 )
-@@ -10466 +10506 @@
+@@ -10466 +10509 @@
 -                   "Rust has no single-precision surface)\n", langsTested);
 +                   "no tested language has a single-precision surface)\n", langsTested);

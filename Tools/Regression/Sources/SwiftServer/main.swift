@@ -30,12 +30,15 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         return try batch(params)
     case "TA_EMA":
         return try batch(params, identifier: "EMA", using: emaContext(stabilization: params.unstablePeriod ?? 0))
+    case "TA_MACD":
+        return try batchMACD(params)
     case "TA_CDLDOJI":
         return try batchCDLDOJI(params)
     case "abstract_get_lookback":
         if params.funcName == "CDLDOJI" {
             return ["retCode": 0, "lookback": context.cdldojiLookback()]
         }
+        if params.funcName == "MACD" { return try lookbackMACD(params) }
         return try lookback(params)
     case "fuzz_in_hash":
         return ["in_hash": try runReference(["hash"] + params.corpusArguments()).first ?? ""]
@@ -43,6 +46,7 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         switch params.funcName {
         case "TA_SMA": return try verifySMA(params)
         case "TA_EMA": return try verifyEMA(params)
+        case "TA_MACD": return try verifyMACD(params)
         case "TA_CDLDOJI": return try verifyCDLDOJI(params)
         default: return ["error": "not_streamable"]
         }

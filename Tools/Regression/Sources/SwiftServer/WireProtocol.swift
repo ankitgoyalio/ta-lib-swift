@@ -17,6 +17,9 @@ struct Parameters: Decodable {
     var inClose: HexSeries?
     var candleLegs: Int?
     var optInTimePeriod: Int?
+    var optInFastPeriod: Int?
+    var optInSlowPeriod: Int?
+    var optInSignalPeriod: Int?
     var unstablePeriod: Int?
     var gen_shape: Int?
     var gen_seed: Int?
@@ -84,4 +87,5 @@ enum ServerError: Error {
     case malformed
     case referenceFailed
     case emaMismatch(String)
+    case macdMismatch(String)
 }
