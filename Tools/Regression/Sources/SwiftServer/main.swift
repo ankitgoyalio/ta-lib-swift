@@ -36,12 +36,18 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         return try batchCDLDOJI(params)
     case "abstract_get_lookback":
         if params.funcName == "CDLDOJI" {
-            return ["retCode": 0, "lookback": try params.calculationContext().cdldojiLookback()]
+            let context = try params.calculationContext()
+            return ["retCode": 0, "lookback": context.cdldojiLookback(), "displayShift": context.cdldojiDisplayShift()]
         }
         if params.funcName == "MACD" { return try lookbackMACD(params) }
         if let identifier = params.funcName, let binding = streamRegistration[identifier] {
             do {
-                return ["retCode": 0, "lookback": try binding.lookback(params.calculationContext(), request.fields)]
+                let context = try params.calculationContext()
+                var response = ["retCode": 0, "lookback": try binding.lookback(context, request.fields)]
+                if let candleDisplayShift = binding.candleDisplayShift {
+                    response["displayShift"] = try candleDisplayShift(context, request.fields)
+                }
+                return response
             } catch let error as CalculationError {
                 return ["retCode": retCode(error), "lookback": -1]
             }
@@ -49,6 +55,8 @@ func dispatch(_ request: Request) throws -> [String: Any] {
         return try lookback(params)
     case "candle_scenario_stream":
         return try verifyCandleScenario(request)
+    case "candle_scenario_metadata":
+        return try candleScenarioMetadata(request)
     case "fuzz_in_hash":
         return ["in_hash": try runReference(["hash"] + params.corpusArguments()).first ?? ""]
     case "stream_verify":

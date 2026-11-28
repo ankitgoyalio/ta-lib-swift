@@ -43,6 +43,9 @@ impl Registration {
             "{}: try fields.{}({:?}, default: {})", opt.label, opt.kind, opt.name, opt.default)));
         let check = if sig.options.is_empty() { "" } else { "try " };
         writeln!(source, "            {check}context.{method}Lookback({options})\n        }},").unwrap();
+        if name.starts_with("CDL") {
+            writeln!(source, "        candleDisplayShift: {{ context, fields in\n            {check}context.{method}DisplayShift({options})\n        }},").unwrap();
+        }
         writeln!(source, "        replay: {{ context, fields, leg, comparison in").unwrap();
         for (index, input) in sig.inputs.iter().enumerate() {
             writeln!(source, "            let {} = try leg.inputs[{index}].{}Values()", input.name, input.kind).unwrap();

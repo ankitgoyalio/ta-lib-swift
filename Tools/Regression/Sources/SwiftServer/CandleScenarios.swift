@@ -29,6 +29,24 @@ extension Parameters {
     }
 }
 
+func candleScenarioMetadata(_ request: Request) throws -> [String: Any] {
+    let identifier = try require(request.params.funcName)
+    let metadata = try require(CalculationContext.default.metadata(for: identifier))
+    let parameters: [[Any]] = try metadata.parameters.map { parameter in
+        guard case let .real(value) = parameter.defaultValue, case let .real(bounds) = parameter.bounds else {
+            throw ServerError.catalogMismatch("\(identifier) candle scenario parameter type")
+        }
+        return [parameter.name, parameter.displayName, value, bounds.lowerBound, bounds.upperBound]
+    }
+    return [
+        "identifier": metadata.identifier, "group": metadata.group, "name": metadata.name,
+        "streaming": metadata.supportsStreaming,
+        "inputs": metadata.inputs.map { [$0.name, $0.kind.rawValue] },
+        "outputs": metadata.outputs.map { [$0.name, $0.kind.rawValue] },
+        "parameters": parameters,
+    ]
+}
+
 func verifyCandleScenario(_ request: Request) throws -> [String: Any] {
     let identifier = try require(request.params.funcName)
     let binding = try require(streamRegistration[identifier])

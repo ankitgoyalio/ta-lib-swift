@@ -104,7 +104,10 @@ CDLDOJI checks integer outputs and offsets at default and custom settings,
 including a zero average period. For the generated candlestick patterns,
 the comparison also runs the pinned predicate cases through Swift with the five
 settings-matrix rows, including exact Batch, Lookback, Open, OpenAndFill, Update
-and Peek checks. The predicate fixture adapter uses Python 3.
+and Peek checks. It also compares Display Shift and Function Metadata against
+the C abstract API. The Hikkake confirmation tapes include a Batch range that
+starts at confirmation and a stream opened on the preceding detection. The
+predicate fixture adapter uses Python 3.
 The development adapter skips C buffer capacity, single-precision APIs and
 probes outside the implemented functions. The patch is applied to the build copy.
 

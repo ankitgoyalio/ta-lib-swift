@@ -4,6 +4,7 @@ import TALib
 struct StreamBinding: Sendable {
     let comparison: ComparisonLane
     let lookback: @Sendable (CalculationContext, WireFields) throws -> Int
+    var candleDisplayShift: (@Sendable (CalculationContext, WireFields) throws -> Int)? = nil
     let replay: @Sendable (CalculationContext, WireFields, ReplayLeg, ComparisonLane) throws -> StreamChecks
 }
 

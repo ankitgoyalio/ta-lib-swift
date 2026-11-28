@@ -1188,6 +1188,1662 @@ static int replay_CDLHANGINGMAN(int count, double data[6][count], int extra, int
     return EXIT_SUCCESS;
 }
 
+static int replay_CDLHARAMI(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLHARAMI_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLHARAMI_Stream *stream, *filled;
+    CHECK(TA_CDLHARAMI_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLHARAMI_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLHARAMI_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLHARAMI_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLHARAMI_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLHARAMI_Close(stream));
+    CHECK(TA_CDLHARAMI_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLHARAMICROSS(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLHARAMICROSS_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLHARAMICROSS_Stream *stream, *filled;
+    CHECK(TA_CDLHARAMICROSS_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLHARAMICROSS_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLHARAMICROSS_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLHARAMICROSS_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLHARAMICROSS_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLHARAMICROSS_Close(stream));
+    CHECK(TA_CDLHARAMICROSS_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLHIGHWAVE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLHIGHWAVE_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLHIGHWAVE_Stream *stream, *filled;
+    CHECK(TA_CDLHIGHWAVE_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLHIGHWAVE_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLHIGHWAVE_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLHIGHWAVE_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLHIGHWAVE_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLHIGHWAVE_Close(stream));
+    CHECK(TA_CDLHIGHWAVE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLHIKKAKE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLHIKKAKE_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLHIKKAKE_Stream *stream, *filled;
+    CHECK(TA_CDLHIKKAKE_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLHIKKAKE_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLHIKKAKE_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLHIKKAKE_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLHIKKAKE_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLHIKKAKE_Close(stream));
+    CHECK(TA_CDLHIKKAKE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLHIKKAKEMOD(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLHIKKAKEMOD_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLHIKKAKEMOD_Stream *stream, *filled;
+    CHECK(TA_CDLHIKKAKEMOD_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLHIKKAKEMOD_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLHIKKAKEMOD_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLHIKKAKEMOD_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLHIKKAKEMOD_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLHIKKAKEMOD_Close(stream));
+    CHECK(TA_CDLHIKKAKEMOD_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLHOMINGPIGEON(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLHOMINGPIGEON_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLHOMINGPIGEON_Stream *stream, *filled;
+    CHECK(TA_CDLHOMINGPIGEON_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLHOMINGPIGEON_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLHOMINGPIGEON_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLHOMINGPIGEON_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLHOMINGPIGEON_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLHOMINGPIGEON_Close(stream));
+    CHECK(TA_CDLHOMINGPIGEON_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLIDENTICAL3CROWS(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLIDENTICAL3CROWS_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLIDENTICAL3CROWS_Stream *stream, *filled;
+    CHECK(TA_CDLIDENTICAL3CROWS_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLIDENTICAL3CROWS_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLIDENTICAL3CROWS_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLIDENTICAL3CROWS_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLIDENTICAL3CROWS_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLIDENTICAL3CROWS_Close(stream));
+    CHECK(TA_CDLIDENTICAL3CROWS_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLINNECK(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLINNECK_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLINNECK_Stream *stream, *filled;
+    CHECK(TA_CDLINNECK_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLINNECK_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLINNECK_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLINNECK_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLINNECK_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLINNECK_Close(stream));
+    CHECK(TA_CDLINNECK_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLINVERTEDHAMMER(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLINVERTEDHAMMER_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLINVERTEDHAMMER_Stream *stream, *filled;
+    CHECK(TA_CDLINVERTEDHAMMER_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLINVERTEDHAMMER_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLINVERTEDHAMMER_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLINVERTEDHAMMER_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLINVERTEDHAMMER_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLINVERTEDHAMMER_Close(stream));
+    CHECK(TA_CDLINVERTEDHAMMER_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLKICKING(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLKICKING_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLKICKING_Stream *stream, *filled;
+    CHECK(TA_CDLKICKING_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLKICKING_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLKICKING_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLKICKING_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLKICKING_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLKICKING_Close(stream));
+    CHECK(TA_CDLKICKING_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLKICKINGBYLENGTH(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLKICKINGBYLENGTH_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLKICKINGBYLENGTH_Stream *stream, *filled;
+    CHECK(TA_CDLKICKINGBYLENGTH_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLKICKINGBYLENGTH_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLKICKINGBYLENGTH_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLKICKINGBYLENGTH_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLKICKINGBYLENGTH_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLKICKINGBYLENGTH_Close(stream));
+    CHECK(TA_CDLKICKINGBYLENGTH_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLLADDERBOTTOM(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLLADDERBOTTOM_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLLADDERBOTTOM_Stream *stream, *filled;
+    CHECK(TA_CDLLADDERBOTTOM_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLLADDERBOTTOM_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLLADDERBOTTOM_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLLADDERBOTTOM_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLLADDERBOTTOM_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLLADDERBOTTOM_Close(stream));
+    CHECK(TA_CDLLADDERBOTTOM_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLLONGLEGGEDDOJI(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLLONGLEGGEDDOJI_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLLONGLEGGEDDOJI_Stream *stream, *filled;
+    CHECK(TA_CDLLONGLEGGEDDOJI_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLLONGLEGGEDDOJI_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLLONGLEGGEDDOJI_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLLONGLEGGEDDOJI_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLLONGLEGGEDDOJI_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLLONGLEGGEDDOJI_Close(stream));
+    CHECK(TA_CDLLONGLEGGEDDOJI_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLLONGLINE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLLONGLINE_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLLONGLINE_Stream *stream, *filled;
+    CHECK(TA_CDLLONGLINE_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLLONGLINE_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLLONGLINE_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLLONGLINE_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLLONGLINE_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLLONGLINE_Close(stream));
+    CHECK(TA_CDLLONGLINE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLMARUBOZU(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLMARUBOZU_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLMARUBOZU_Stream *stream, *filled;
+    CHECK(TA_CDLMARUBOZU_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLMARUBOZU_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLMARUBOZU_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLMARUBOZU_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLMARUBOZU_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLMARUBOZU_Close(stream));
+    CHECK(TA_CDLMARUBOZU_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLMATCHINGLOW(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLMATCHINGLOW_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLMATCHINGLOW_Stream *stream, *filled;
+    CHECK(TA_CDLMATCHINGLOW_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLMATCHINGLOW_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLMATCHINGLOW_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLMATCHINGLOW_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLMATCHINGLOW_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLMATCHINGLOW_Close(stream));
+    CHECK(TA_CDLMATCHINGLOW_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLMATHOLD(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    double optInPenetration = strtod(options[0], NULL);
+    int lookback = TA_CDLMATHOLD_Lookback(optInPenetration);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLMATHOLD_Stream *stream, *filled;
+    CHECK(TA_CDLMATHOLD_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, optInPenetration, &currentoutInteger));
+    CHECK(TA_CDLMATHOLD_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, optInPenetration, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLMATHOLD_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLMATHOLD_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLMATHOLD_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLMATHOLD_Close(stream));
+    CHECK(TA_CDLMATHOLD_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLMORNINGDOJISTAR(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    double optInPenetration = strtod(options[0], NULL);
+    int lookback = TA_CDLMORNINGDOJISTAR_Lookback(optInPenetration);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLMORNINGDOJISTAR_Stream *stream, *filled;
+    CHECK(TA_CDLMORNINGDOJISTAR_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, optInPenetration, &currentoutInteger));
+    CHECK(TA_CDLMORNINGDOJISTAR_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, optInPenetration, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLMORNINGDOJISTAR_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLMORNINGDOJISTAR_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLMORNINGDOJISTAR_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLMORNINGDOJISTAR_Close(stream));
+    CHECK(TA_CDLMORNINGDOJISTAR_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLMORNINGSTAR(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    double optInPenetration = strtod(options[0], NULL);
+    int lookback = TA_CDLMORNINGSTAR_Lookback(optInPenetration);
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLMORNINGSTAR_Stream *stream, *filled;
+    CHECK(TA_CDLMORNINGSTAR_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, optInPenetration, &currentoutInteger));
+    CHECK(TA_CDLMORNINGSTAR_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, optInPenetration, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLMORNINGSTAR_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLMORNINGSTAR_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLMORNINGSTAR_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLMORNINGSTAR_Close(stream));
+    CHECK(TA_CDLMORNINGSTAR_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLONNECK(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLONNECK_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLONNECK_Stream *stream, *filled;
+    CHECK(TA_CDLONNECK_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLONNECK_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLONNECK_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLONNECK_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLONNECK_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLONNECK_Close(stream));
+    CHECK(TA_CDLONNECK_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLPIERCING(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLPIERCING_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLPIERCING_Stream *stream, *filled;
+    CHECK(TA_CDLPIERCING_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLPIERCING_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLPIERCING_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLPIERCING_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLPIERCING_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLPIERCING_Close(stream));
+    CHECK(TA_CDLPIERCING_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLRICKSHAWMAN(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLRICKSHAWMAN_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLRICKSHAWMAN_Stream *stream, *filled;
+    CHECK(TA_CDLRICKSHAWMAN_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLRICKSHAWMAN_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLRICKSHAWMAN_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLRICKSHAWMAN_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLRICKSHAWMAN_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLRICKSHAWMAN_Close(stream));
+    CHECK(TA_CDLRICKSHAWMAN_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLRISEFALL3METHODS(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLRISEFALL3METHODS_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLRISEFALL3METHODS_Stream *stream, *filled;
+    CHECK(TA_CDLRISEFALL3METHODS_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLRISEFALL3METHODS_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLRISEFALL3METHODS_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLRISEFALL3METHODS_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLRISEFALL3METHODS_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLRISEFALL3METHODS_Close(stream));
+    CHECK(TA_CDLRISEFALL3METHODS_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLSEPARATINGLINES(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLSEPARATINGLINES_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLSEPARATINGLINES_Stream *stream, *filled;
+    CHECK(TA_CDLSEPARATINGLINES_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLSEPARATINGLINES_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLSEPARATINGLINES_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLSEPARATINGLINES_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLSEPARATINGLINES_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLSEPARATINGLINES_Close(stream));
+    CHECK(TA_CDLSEPARATINGLINES_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLSHOOTINGSTAR(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLSHOOTINGSTAR_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLSHOOTINGSTAR_Stream *stream, *filled;
+    CHECK(TA_CDLSHOOTINGSTAR_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLSHOOTINGSTAR_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLSHOOTINGSTAR_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLSHOOTINGSTAR_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLSHOOTINGSTAR_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLSHOOTINGSTAR_Close(stream));
+    CHECK(TA_CDLSHOOTINGSTAR_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLSHORTLINE(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLSHORTLINE_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLSHORTLINE_Stream *stream, *filled;
+    CHECK(TA_CDLSHORTLINE_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLSHORTLINE_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLSHORTLINE_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLSHORTLINE_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLSHORTLINE_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLSHORTLINE_Close(stream));
+    CHECK(TA_CDLSHORTLINE_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLSPINNINGTOP(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLSPINNINGTOP_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLSPINNINGTOP_Stream *stream, *filled;
+    CHECK(TA_CDLSPINNINGTOP_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLSPINNINGTOP_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLSPINNINGTOP_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLSPINNINGTOP_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLSPINNINGTOP_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLSPINNINGTOP_Close(stream));
+    CHECK(TA_CDLSPINNINGTOP_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLSTALLEDPATTERN(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLSTALLEDPATTERN_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLSTALLEDPATTERN_Stream *stream, *filled;
+    CHECK(TA_CDLSTALLEDPATTERN_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLSTALLEDPATTERN_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLSTALLEDPATTERN_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLSTALLEDPATTERN_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLSTALLEDPATTERN_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLSTALLEDPATTERN_Close(stream));
+    CHECK(TA_CDLSTALLEDPATTERN_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLSTICKSANDWICH(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLSTICKSANDWICH_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLSTICKSANDWICH_Stream *stream, *filled;
+    CHECK(TA_CDLSTICKSANDWICH_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLSTICKSANDWICH_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLSTICKSANDWICH_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLSTICKSANDWICH_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLSTICKSANDWICH_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLSTICKSANDWICH_Close(stream));
+    CHECK(TA_CDLSTICKSANDWICH_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLTAKURI(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLTAKURI_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLTAKURI_Stream *stream, *filled;
+    CHECK(TA_CDLTAKURI_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLTAKURI_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLTAKURI_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLTAKURI_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLTAKURI_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLTAKURI_Close(stream));
+    CHECK(TA_CDLTAKURI_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLTASUKIGAP(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLTASUKIGAP_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLTASUKIGAP_Stream *stream, *filled;
+    CHECK(TA_CDLTASUKIGAP_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLTASUKIGAP_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLTASUKIGAP_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLTASUKIGAP_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLTASUKIGAP_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLTASUKIGAP_Close(stream));
+    CHECK(TA_CDLTASUKIGAP_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLTHRUSTING(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLTHRUSTING_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLTHRUSTING_Stream *stream, *filled;
+    CHECK(TA_CDLTHRUSTING_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLTHRUSTING_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLTHRUSTING_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLTHRUSTING_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLTHRUSTING_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLTHRUSTING_Close(stream));
+    CHECK(TA_CDLTHRUSTING_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLTRISTAR(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLTRISTAR_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLTRISTAR_Stream *stream, *filled;
+    CHECK(TA_CDLTRISTAR_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLTRISTAR_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLTRISTAR_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLTRISTAR_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLTRISTAR_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLTRISTAR_Close(stream));
+    CHECK(TA_CDLTRISTAR_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLUNIQUE3RIVER(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLUNIQUE3RIVER_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLUNIQUE3RIVER_Stream *stream, *filled;
+    CHECK(TA_CDLUNIQUE3RIVER_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLUNIQUE3RIVER_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLUNIQUE3RIVER_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLUNIQUE3RIVER_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLUNIQUE3RIVER_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLUNIQUE3RIVER_Close(stream));
+    CHECK(TA_CDLUNIQUE3RIVER_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLUPSIDEGAP2CROWS(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLUPSIDEGAP2CROWS_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLUPSIDEGAP2CROWS_Stream *stream, *filled;
+    CHECK(TA_CDLUPSIDEGAP2CROWS_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLUPSIDEGAP2CROWS_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLUPSIDEGAP2CROWS_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLUPSIDEGAP2CROWS_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLUPSIDEGAP2CROWS_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLUPSIDEGAP2CROWS_Close(stream));
+    CHECK(TA_CDLUPSIDEGAP2CROWS_Close(filled));
+    return EXIT_SUCCESS;
+}
+
+static int replay_CDLXSIDEGAP3METHODS(int count, double data[6][count], int extra, int unstable, char **options)
+{
+    (void)unstable;
+    const double *inOpen = data[0];
+    const double *inHigh = data[1];
+    const double *inLow = data[2];
+    const double *inClose = data[3];
+    (void)options;
+    int lookback = TA_CDLXSIDEGAP3METHODS_Lookback();
+    REQUIRE(lookback >= 0);
+    int warmup = lookback + 1 + extra;
+    if (warmup >= count) {
+        printf("short %d\n", lookback);
+        return EXIT_SUCCESS;
+    }
+    int filloutInteger[count], currentoutInteger, formingoutInteger;
+    int begin, produced;
+    TA_CDLXSIDEGAP3METHODS_Stream *stream, *filled;
+    CHECK(TA_CDLXSIDEGAP3METHODS_Open(&stream, inOpen, inHigh, inLow, inClose, warmup, &currentoutInteger));
+    CHECK(TA_CDLXSIDEGAP3METHODS_OpenAndFill(&filled, inOpen, inHigh, inLow, inClose, count, &begin, &produced, filloutInteger));
+    printf("%d %d %d %d", lookback, begin, produced, warmup);
+    printf(" %d", currentoutInteger);
+    putchar('\n');
+    for (int i = 0; i < count; ++i) {
+        print_real(inOpen[i]);
+        print_real(inHigh[i]);
+        print_real(inLow[i]);
+        print_real(inClose[i]);
+        if (i >= begin && i < begin + produced) {
+            printf(" %d", filloutInteger[i - begin]);
+        }
+        if (i >= warmup) {
+            CHECK(TA_CDLXSIDEGAP3METHODS_Peek(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+            CHECK(TA_CDLXSIDEGAP3METHODS_Peek(stream, inOpen[i - 1], inHigh[i - 1], inLow[i - 1], inClose[i - 1], &formingoutInteger));
+            printf(" %d", formingoutInteger);
+            CHECK(TA_CDLXSIDEGAP3METHODS_Update(stream, inOpen[i], inHigh[i], inLow[i], inClose[i], &currentoutInteger));
+            printf(" %d", currentoutInteger);
+        }
+        putchar('\n');
+    }
+    CHECK(TA_CDLXSIDEGAP3METHODS_Close(stream));
+    CHECK(TA_CDLXSIDEGAP3METHODS_Close(filled));
+    return EXIT_SUCCESS;
+}
+
 static int replay_CORREL(int count, double data[6][count], int extra, int unstable, char **options)
 {
     (void)unstable;
@@ -1700,6 +3356,42 @@ static const ReplayRegistration stream_registration[] = {
     { "CDLGRAVESTONEDOJI", 0, replay_CDLGRAVESTONEDOJI },
     { "CDLHAMMER", 0, replay_CDLHAMMER },
     { "CDLHANGINGMAN", 0, replay_CDLHANGINGMAN },
+    { "CDLHARAMI", 0, replay_CDLHARAMI },
+    { "CDLHARAMICROSS", 0, replay_CDLHARAMICROSS },
+    { "CDLHIGHWAVE", 0, replay_CDLHIGHWAVE },
+    { "CDLHIKKAKE", 0, replay_CDLHIKKAKE },
+    { "CDLHIKKAKEMOD", 0, replay_CDLHIKKAKEMOD },
+    { "CDLHOMINGPIGEON", 0, replay_CDLHOMINGPIGEON },
+    { "CDLIDENTICAL3CROWS", 0, replay_CDLIDENTICAL3CROWS },
+    { "CDLINNECK", 0, replay_CDLINNECK },
+    { "CDLINVERTEDHAMMER", 0, replay_CDLINVERTEDHAMMER },
+    { "CDLKICKING", 0, replay_CDLKICKING },
+    { "CDLKICKINGBYLENGTH", 0, replay_CDLKICKINGBYLENGTH },
+    { "CDLLADDERBOTTOM", 0, replay_CDLLADDERBOTTOM },
+    { "CDLLONGLEGGEDDOJI", 0, replay_CDLLONGLEGGEDDOJI },
+    { "CDLLONGLINE", 0, replay_CDLLONGLINE },
+    { "CDLMARUBOZU", 0, replay_CDLMARUBOZU },
+    { "CDLMATCHINGLOW", 0, replay_CDLMATCHINGLOW },
+    { "CDLMATHOLD", 1, replay_CDLMATHOLD },
+    { "CDLMORNINGDOJISTAR", 1, replay_CDLMORNINGDOJISTAR },
+    { "CDLMORNINGSTAR", 1, replay_CDLMORNINGSTAR },
+    { "CDLONNECK", 0, replay_CDLONNECK },
+    { "CDLPIERCING", 0, replay_CDLPIERCING },
+    { "CDLRICKSHAWMAN", 0, replay_CDLRICKSHAWMAN },
+    { "CDLRISEFALL3METHODS", 0, replay_CDLRISEFALL3METHODS },
+    { "CDLSEPARATINGLINES", 0, replay_CDLSEPARATINGLINES },
+    { "CDLSHOOTINGSTAR", 0, replay_CDLSHOOTINGSTAR },
+    { "CDLSHORTLINE", 0, replay_CDLSHORTLINE },
+    { "CDLSPINNINGTOP", 0, replay_CDLSPINNINGTOP },
+    { "CDLSTALLEDPATTERN", 0, replay_CDLSTALLEDPATTERN },
+    { "CDLSTICKSANDWICH", 0, replay_CDLSTICKSANDWICH },
+    { "CDLTAKURI", 0, replay_CDLTAKURI },
+    { "CDLTASUKIGAP", 0, replay_CDLTASUKIGAP },
+    { "CDLTHRUSTING", 0, replay_CDLTHRUSTING },
+    { "CDLTRISTAR", 0, replay_CDLTRISTAR },
+    { "CDLUNIQUE3RIVER", 0, replay_CDLUNIQUE3RIVER },
+    { "CDLUPSIDEGAP2CROWS", 0, replay_CDLUPSIDEGAP2CROWS },
+    { "CDLXSIDEGAP3METHODS", 0, replay_CDLXSIDEGAP3METHODS },
     { "CORREL", 1, replay_CORREL },
     { "KURTOSIS", 1, replay_KURTOSIS },
     { "LINEARREG", 1, replay_LINEARREG },
