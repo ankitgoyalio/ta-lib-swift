@@ -1,6 +1,13 @@
 {
   "version": 2,
   "skills": {
+    "app-ux-writing": {
+      "source": "ankitgoyalio/skills",
+      "commit": "eb43779b9db89958ab9767a2b60f048915df4789",
+      "sourceType": "github",
+      "skillPath": "skills/code/app-ux-writing/SKILL.md",
+      "computedHash": "5dccd66e8ef336ded802e6f01843f09f678248b218f72d65de611923763eee51"
+    },
     "code-review": {
       "source": "mattpocock/skills",
       "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
