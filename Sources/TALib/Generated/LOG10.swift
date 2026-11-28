@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func log10Lookback() -> Int {
+        return resolvedLOG10Lookback()
+    }
+
+    func resolvedLOG10Lookback() -> Int {
         return 0
     }
 

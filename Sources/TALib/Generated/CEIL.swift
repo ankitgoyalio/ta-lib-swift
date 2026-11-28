@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func ceilLookback() -> Int {
+        return resolvedCEILLookback()
+    }
+
+    func resolvedCEILLookback() -> Int {
         return 0
     }
 

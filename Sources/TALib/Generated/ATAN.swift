@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func atanLookback() -> Int {
+        return resolvedATANLookback()
+    }
+
+    func resolvedATANLookback() -> Int {
         return 0
     }
 

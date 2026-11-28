@@ -1,6 +1,6 @@
 use std::fmt::Write;
 use ta_codegen_lib::backends::abstract_rows::{FuncRow, InputKind, OptDomain, OutputKind};
-use ta_codegen_lib::ir::{FuncDef, LookbackExpr, Statement};
+use ta_codegen_lib::ir::{FuncDef, LookbackExpr};
 
 pub struct Series {
     pub name: String,
@@ -138,11 +138,8 @@ pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
     let throws = if options.is_empty() { "" } else { " throws" };
     let check = if options.is_empty() { "" } else { "try " };
     let lookback = match (name.as_str(), function.lookback.as_ref()) {
-        ("HA", Some(LookbackExpr::Code(_))) => "haStabilization.heikinAshiBars".into(),
-        (_, Some(LookbackExpr::Code(body))) => match body.iter().filter(|s| !matches!(s, Statement::Comment(_))).collect::<Vec<_>>().as_slice() {
-            [Statement::Return { value: Some(expr) }] => crate::pointwise::expression(expr)?,
-            _ => return Err("unsupported Lookback body".into()),
-        },
+        ("HA", Some(LookbackExpr::Code(_))) => "        return haStabilization.heikinAshiBars\n".into(),
+        (_, Some(LookbackExpr::Code(body))) => crate::swift_lookback::body(body, "        ")?,
         _ => return Err("unsupported Lookback declaration".into()),
     };
     if function.has_display_shift() {
@@ -153,7 +150,11 @@ pub fn emit(function: &FuncDef, row: &FuncRow) -> Result<String, String> {
     for p in &sig.options {
         writeln!(source, "        _ = try Validation.{}({}, named: {:?}, in: {})", p.kind, p.name, p.name, p.bounds).unwrap();
     }
-    writeln!(source, "        return {lookback}\n    }}\n").unwrap();
+    let resolved_lookback = format!("resolved{name}Lookback");
+    let positional = joined(sig.options.iter().map(|p| p.name.clone()));
+    let resolved_parameters = joined(sig.options.iter().map(|p| format!("_ {}: {}", p.name, p.ty)));
+    writeln!(source, "        return {resolved_lookback}({positional})\n    }}\n").unwrap();
+    writeln!(source, "    func {resolved_lookback}({resolved_parameters}) -> Int {{\n{lookback}    }}\n").unwrap();
     writeln!(source, "    public func {method}DisplayShift({options}){throws} -> Int {{").unwrap();
     if !options.is_empty() {
         writeln!(source, "        _ = try {method}Lookback({options_call})").unwrap();

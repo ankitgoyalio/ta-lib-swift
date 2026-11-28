@@ -1,0 +1,122 @@
+// Shifted sums and scale-relative reseeding from pinned var/var.c.
+// Batch and Stream start the same recurrence at their own seed position.
+struct VARKernel: Sendable {
+    private var window: RollingWindow<Double>
+    private var moments: Moments
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInNbDev: Double) {
+        window = RollingWindow(capacity: optInTimePeriod - 1)
+        moments = Moments(period: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        optInNbDev: Double, range: ClosedRange<Int>
+    ) -> [Double] {
+        var moments = Moments(period: optInTimePeriod)
+        let seed = range.lowerBound - optInTimePeriod + 1
+        moments.shift = inReal[seed]
+        for index in seed..<range.lowerBound {
+            moments.accumulate(inReal[index])
+        }
+        moments.peakSquares = moments.squares
+
+        var output: [Double] = []
+        output.reserveCapacity(range.count)
+        for index in range {
+            let first = index - optInTimePeriod + 1
+            output.append(moments.advance { inReal[first + $0] })
+        }
+        return output
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        var candidate = moments
+        if candidate.period == 1 && index == 0 {
+            candidate.shift = inReal
+        }
+        return candidate.advance { $0 == window.count ? inReal : window[$0] }
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        if index == 0 { moments.shift = inReal }
+        if window.count < window.capacity {
+            moments.accumulate(inReal)
+            moments.peakSquares = moments.squares
+            window.append(inReal)
+            return nil
+        }
+        let value = moments.advance { $0 == window.count ? inReal : window[$0] }
+        window.append(inReal)
+        return value
+    }
+
+    private struct Moments: Sendable {
+        let period: Int
+        let inversePeriod: Double
+        var remaining: Int
+        var shift = 0.0
+        var total = 0.0
+        var squares = 0.0
+        var peakSquares = 0.0
+
+        init(period: Int) {
+            self.period = period
+            inversePeriod = 1.0 / Double(period)
+            remaining = 32 * period
+        }
+
+        mutating func accumulate(_ value: Double) {
+            let deviation = value - shift
+            total += deviation
+            squares += deviation * deviation
+        }
+
+        mutating func remove(_ value: Double) {
+            let deviation = value - shift
+            total -= deviation
+            squares -= deviation * deviation
+        }
+
+        var variance: Double {
+            let mean = total * inversePeriod
+            return squares * inversePeriod - mean * mean
+        }
+
+        mutating func rebuild(shift: Double, sample: (Int) -> Double) {
+            self.shift = shift
+            total = 0
+            squares = 0
+            for index in 0..<period {
+                accumulate(sample(index))
+            }
+        }
+
+        mutating func advance(sample: (Int) -> Double) -> Double {
+            accumulate(sample(period - 1))
+            peakSquares = squares > peakSquares ? squares : peakSquares
+            var result = variance
+            remove(sample(0))
+
+            remaining -= 1
+            if result < 0.000001 * (peakSquares * inversePeriod) || remaining <= 0 {
+                remaining = 32 * period
+                var sum = 0.0
+                for index in 0..<period { sum += sample(index) }
+                rebuild(shift: sum * inversePeriod, sample: sample)
+                result = variance
+
+                if result < 0.000001 * (squares * inversePeriod) {
+                    rebuild(shift: sample(period - 1), sample: sample)
+                    result = variance
+                }
+                peakSquares = squares
+                if result < 0.000000000001 * (squares * inversePeriod) {
+                    result = 0
+                }
+                remove(sample(0))
+            }
+            return result
+        }
+    }
+}

@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func expLookback() -> Int {
+        return resolvedEXPLookback()
+    }
+
+    func resolvedEXPLookback() -> Int {
         return 0
     }
 

@@ -6,6 +6,10 @@ import Darwin
 extension CalculationContext {
     public func avgdevLookback(period optInTimePeriod: Int = 14) throws -> Int {
         _ = try Validation.integer(optInTimePeriod, named: "optInTimePeriod", in: 2...100000)
+        return resolvedAVGDEVLookback(optInTimePeriod)
+    }
+
+    func resolvedAVGDEVLookback(_ optInTimePeriod: Int) -> Int {
         return (optInTimePeriod - 1)
     }
 

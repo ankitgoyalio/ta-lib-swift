@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func cumsumLookback() -> Int {
+        return resolvedCUMSUMLookback()
+    }
+
+    func resolvedCUMSUMLookback() -> Int {
         return 0
     }
 

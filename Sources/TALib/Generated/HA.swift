@@ -19,6 +19,10 @@ public struct HABatchValues: Equatable, Sendable {
 
 extension CalculationContext {
     public func haLookback() -> Int {
+        return resolvedHALookback()
+    }
+
+    func resolvedHALookback() -> Int {
         return haStabilization.heikinAshiBars
     }
 

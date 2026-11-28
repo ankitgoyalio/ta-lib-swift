@@ -7,6 +7,10 @@ import Darwin
 extension CalculationContext {
     public func maxLookback(period optInTimePeriod: Int = 30) throws -> Int {
         _ = try Validation.integer(optInTimePeriod, named: "optInTimePeriod", in: 2...100000)
+        return resolvedMAXLookback(optInTimePeriod)
+    }
+
+    func resolvedMAXLookback(_ optInTimePeriod: Int) -> Int {
         return (optInTimePeriod - 1)
     }
 

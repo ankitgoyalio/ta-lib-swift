@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func avgpriceLookback() -> Int {
+        return resolvedAVGPRICELookback()
+    }
+
+    func resolvedAVGPRICELookback() -> Int {
         return 0
     }
 

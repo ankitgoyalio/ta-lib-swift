@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func sinLookback() -> Int {
+        return resolvedSINLookback()
+    }
+
+    func resolvedSINLookback() -> Int {
         return 0
     }
 

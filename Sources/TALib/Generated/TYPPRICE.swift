@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func typpriceLookback() -> Int {
+        return resolvedTYPPRICELookback()
+    }
+
+    func resolvedTYPPRICELookback() -> Int {
         return 0
     }
 

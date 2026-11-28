@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func medpriceLookback() -> Int {
+        return resolvedMEDPRICELookback()
+    }
+
+    func resolvedMEDPRICELookback() -> Int {
         return 0
     }
 

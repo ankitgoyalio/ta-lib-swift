@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func wclpriceLookback() -> Int {
+        return resolvedWCLPRICELookback()
+    }
+
+    func resolvedWCLPRICELookback() -> Int {
         return 0
     }
 

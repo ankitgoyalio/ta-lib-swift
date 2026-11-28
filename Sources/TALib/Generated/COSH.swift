@@ -5,6 +5,10 @@ import Darwin
 
 extension CalculationContext {
     public func coshLookback() -> Int {
+        return resolvedCOSHLookback()
+    }
+
+    func resolvedCOSHLookback() -> Int {
         return 0
     }
 

@@ -17,6 +17,10 @@ public struct MINMAXINDEXBatchValues: Equatable, Sendable {
 extension CalculationContext {
     public func minmaxindexLookback(period optInTimePeriod: Int = 30) throws -> Int {
         _ = try Validation.integer(optInTimePeriod, named: "optInTimePeriod", in: 2...100000)
+        return resolvedMINMAXINDEXLookback(optInTimePeriod)
+    }
+
+    func resolvedMINMAXINDEXLookback(_ optInTimePeriod: Int) -> Int {
         return (optInTimePeriod - 1)
     }
 
