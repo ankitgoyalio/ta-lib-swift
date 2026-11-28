@@ -1,0 +1,65 @@
+/* Development-only access to the pinned harness's corpus and C stream. */
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "ta_libc.h"
+#include "fuzz_data.h"
+
+#define REQUIRE(condition) do { if (!(condition)) { \
+    fprintf(stderr, "C reference failed: %s\n", #condition); return EXIT_FAILURE; \
+} } while (0)
+
+#define CHECK(call) REQUIRE((call) == TA_SUCCESS)
+
+int main(int argc, char **argv)
+{
+    REQUIRE(argc == 5 || argc == 7);
+    int shape = atoi(argv[2]);
+    int seed = atoi(argv[3]);
+    int count = atoi(argv[4]);
+    REQUIRE(shape >= 0 && shape < FUZZ_NSHAPES && count > 0 && count <= 100000);
+    double (*data)[count] = calloc(6, sizeof(*data));
+    REQUIRE(data);
+    fuzz_gen(shape, seed, count, data[0], data[1], data[2], data[3], data[4], data[5]);
+
+    if (strcmp(argv[1], "hash") == 0) {
+        unsigned long long hash = fuzz_hash_init();
+        for (int i = 0; i < 6; ++i)
+            hash = fuzz_hash_bytes(hash, data[i], sizeof(*data));
+        printf("%016llx\n", fuzz_hash_fin(hash));
+    } else {
+        REQUIRE(strcmp(argv[1], "SMA") == 0 && argc == 7);
+        int period = atoi(argv[5]);
+        int warmup = atoi(argv[6]);
+        REQUIRE(period > 0 && warmup >= period && warmup < count);
+        double *close = data[3];
+        double *fill = calloc((size_t)count, sizeof(*fill));
+        REQUIRE(fill);
+        int begin, produced;
+        TA_SMA_Stream *stream;
+        TA_SMA_Stream *filled;
+        double value;
+        CHECK(TA_Initialize());
+        CHECK(TA_SMA_Open(&stream, close, warmup, period, &value));
+        CHECK(TA_SMA_OpenAndFill(&filled, close, count, period, &begin, &produced, fill));
+        REQUIRE(begin == period - 1 && produced == count - begin);
+        printf("%d %d %a\n", begin, produced, value);
+        for (int i = 0; i < count; ++i) {
+            if (i < warmup) {
+                printf("%a %a\n", close[i], i < begin ? 0.0 : fill[i - begin]);
+            } else {
+                double peek, forming, update;
+                CHECK(TA_SMA_Peek(stream, close[i], &peek));
+                CHECK(TA_SMA_Peek(stream, close[i - 1], &forming));
+                CHECK(TA_SMA_Update(stream, close[i], &update));
+                printf("%a %a %a %a %a\n", close[i], fill[i - begin], peek, forming, update);
+            }
+        }
+        CHECK(TA_SMA_Close(filled));
+        CHECK(TA_SMA_Close(stream));
+        CHECK(TA_Shutdown());
+        free(fill);
+    }
+    free(data);
+    return EXIT_SUCCESS;
+}

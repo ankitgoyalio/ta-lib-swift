@@ -9,6 +9,7 @@ final class SMATests: XCTestCase {
         XCTAssertEqual(result.outputOffset, 29)
         XCTAssertEqual(result.values, [15.5, 16.5])
     }
+
     func testStreamPeeksCopiesAndRetries() throws {
         var stream = try context.openSMA(history: [1, 2, 3, 4], period: 3)
         XCTAssertEqual(stream.value, 3)
@@ -46,6 +47,75 @@ final class SMATests: XCTestCase {
             "SMA", inputs: ["inReal": .real(series)], parameters: ["optInTimePeriod": .integer(0)]
         )) {
             XCTAssertEqual($0 as? CalculationError, .invalidParameter(name: "optInTimePeriod"))
+        }
+    }
+
+    func testExplicitRangeUsesPrecedingObservations() throws {
+        let input: [Double] = [12, 3, 9, 21, 6]
+        let result = try context.sma(input, period: 3, range: 3...4)
+        XCTAssertEqual(result.outputOffset, 3)
+        XCTAssertEqual(result.values, [11, 12])
+    }
+
+    func testValidEmptyBatchHasNoOffset() throws {
+        for result in [
+            try context.sma([]),
+            try context.sma([1, 2], period: 3),
+            try context.sma([1, 2, 3, 4], period: 3, range: 0...1),
+        ] {
+            XCTAssertNil(result.outputOffset)
+            XCTAssertTrue(result.values.isEmpty)
+        }
+    }
+
+    func testLookbackDisplayShiftAndPeriodBounds() throws {
+        XCTAssertEqual(try context.smaLookback(), 29)
+        XCTAssertEqual(try context.smaLookback(period: 1), 0)
+        XCTAssertEqual(try context.smaLookback(period: 100_000), 99_999)
+        XCTAssertEqual(try context.smaDisplayShift(), 0)
+        XCTAssertEqual(try context.sma([3, 7, 2], period: 1).values, [3, 7, 2])
+        XCTAssertThrowsError(try context.smaDisplayShift(period: 100_001)) {
+            XCTAssertEqual($0 as? CalculationError, .invalidParameter(name: "optInTimePeriod"))
+        }
+    }
+
+    func testExplicitRangeAndObservationValidation() throws {
+        XCTAssertThrowsError(try context.sma([1, 2], range: -1...1)) {
+            XCTAssertEqual($0 as? CalculationError, .invalidStartIndex(-1))
+        }
+        XCTAssertThrowsError(try context.sma([1, 2], range: 0...2)) {
+            XCTAssertEqual($0 as? CalculationError, .invalidEndIndex(2))
+        }
+        XCTAssertThrowsError(try context.sma([1, .nan], period: 1, range: 0...0)) {
+            XCTAssertEqual($0 as? CalculationError, .nonFiniteInput(series: "inReal", index: 1))
+        }
+    }
+
+    func testOpeningRequiresFiniteWarmupHistory() throws {
+        XCTAssertThrowsError(try context.openSMA(history: [1, 2], period: 3)) {
+            XCTAssertEqual($0 as? CalculationError, .insufficientHistory(required: 3, actual: 2))
+        }
+        XCTAssertThrowsError(try context.openSMA(history: [1, .nan, 3], period: 3)) {
+            XCTAssertEqual($0 as? CalculationError, .nonFiniteInput(series: "inReal", index: 1))
+        }
+    }
+
+    // Adapted from sf_sma in the pinned reference's test_stream_finite.c.
+    func testStreamRejectsNonFiniteUpdateAndPeekWithoutChangingFollowingResult() throws {
+        let history = (0..<40).map { 100 + Double($0) / 3 }
+        for observation in [Double.nan, .infinity, -.infinity] {
+            var subject = try context.openSMA(history: history, period: 10)
+            var control = try context.openSMA(history: history, period: 10)
+            let expectedError = CalculationError.nonFiniteInput(series: "inReal", index: 40)
+
+            XCTAssertThrowsError(try subject.update(observation)) {
+                XCTAssertEqual($0 as? CalculationError, expectedError)
+            }
+            XCTAssertThrowsError(try subject.peek(observation)) {
+                XCTAssertEqual($0 as? CalculationError, expectedError)
+            }
+            XCTAssertEqual(subject.outputRange, control.outputRange)
+            XCTAssertEqual(try subject.update(115).bitPattern, try control.update(115).bitPattern)
         }
     }
 }

@@ -41,31 +41,3 @@ extension CalculationContext {
         return try definition.calculate(self, inputs, parameters, range)
     }
 }
-
-extension FunctionDefinition {
-    static let sma = FunctionDefinition(
-        metadata: FunctionMetadata(
-            identifier: "SMA",
-            group: "Overlap Studies",
-            name: "Simple Moving Average",
-            inputs: [SeriesMetadata(name: "inReal", kind: .real)],
-            parameters: [
-                ParameterMetadata(
-                    name: "optInTimePeriod", displayName: "Time Period",
-                    defaultValue: .integer(30), bounds: .integer(1...100_000)
-                ),
-            ],
-            outputs: [SeriesMetadata(name: "outReal", kind: .real)],
-            supportsStreaming: true
-        )
-    ) { context, inputs, parameters, range in
-        guard case let .real(input) = inputs["inReal"] else {
-            throw CalculationError.invalidInput(name: "inReal")
-        }
-        guard case let .integer(period) = parameters["optInTimePeriod"] ?? .integer(30) else {
-            throw CalculationError.invalidParameter(name: "optInTimePeriod")
-        }
-        let result = try context.sma(input, period: period, range: range)
-        return BatchResult(outputOffset: result.outputOffset, values: ["outReal": .real(result.values)])
-    }
-}

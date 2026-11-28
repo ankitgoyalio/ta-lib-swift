@@ -46,6 +46,11 @@ enum Validation {
         }
     }
 
+    static func nextObservation(_ value: Double, series: String, index: Int) throws {
+        guard index <= maxIndex else { throw CalculationError.invalidEndIndex(index) }
+        try finite(value, series: series, index: index)
+    }
+
     static func history(count: Int, lookback: Int) throws {
         guard count > lookback else {
             throw CalculationError.insufficientHistory(required: lookback + 1, actual: count)
