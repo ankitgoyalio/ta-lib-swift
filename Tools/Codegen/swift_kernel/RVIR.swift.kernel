@@ -1,0 +1,36 @@
+// Each pinned RVIR leg is a complete RVI with the same settings and alignment.
+struct RVIRKernel: Sendable {
+    private var high: RVIKernel
+    private var low: RVIKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInStdDevPeriod: Int) {
+        high = RVIKernel(context: context, optInTimePeriod: optInTimePeriod, optInStdDevPeriod: optInStdDevPeriod)
+        low = RVIKernel(context: context, optInTimePeriod: optInTimePeriod, optInStdDevPeriod: optInStdDevPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInTimePeriod: Int, optInStdDevPeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        let high = RVIKernel.batch(
+            context: context, inReal: inHigh, optInTimePeriod: optInTimePeriod,
+            optInStdDevPeriod: optInStdDevPeriod, range: range
+        )
+        let low = RVIKernel.batch(
+            context: context, inReal: inLow, optInTimePeriod: optInTimePeriod,
+            optInStdDevPeriod: optInStdDevPeriod, range: range
+        )
+        return zip(high, low).map { 0.5 * ($0 + $1) }
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> Double {
+        0.5 * (high.peek(inReal: inHigh, index: index) + low.peek(inReal: inLow, index: index))
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> Double? {
+        let upper = high.update(inReal: inHigh, index: index)
+        let lower = low.update(inReal: inLow, index: index)
+        guard let upper, let lower else { return nil }
+        return 0.5 * (upper + lower)
+    }
+}

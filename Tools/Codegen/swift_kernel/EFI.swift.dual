@@ -1,0 +1,48 @@
+// Both pinned arms anchor the previous close one bar before the force
+// series. Period one returns the force itself, including negative zero.
+struct EFIForce: Sendable {
+    private var previousClose = 0.0
+
+    func next(close: Double, volume: Double) -> Double {
+        (close - previousClose) * volume
+    }
+
+    mutating func advance(close: Double, volume: Double) -> Double {
+        let force = next(close: close, volume: volume)
+        previousClose = close
+        return force
+    }
+}
+
+struct EFIModeA: Sendable {
+    private var force = EFIForce()
+
+    init(context: CalculationContext, optInTimePeriod: Int) {}
+
+    func peek(inClose: Double, inVolume: Double, index: Int) -> Double {
+        force.next(close: inClose, volume: inVolume)
+    }
+
+    mutating func update(inClose: Double, inVolume: Double, index: Int) -> Double? {
+        force.advance(close: inClose, volume: inVolume)
+    }
+}
+
+struct EFIModeB: Sendable {
+    private var force = EFIForce()
+    private var average: EMAKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        average = EMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+    }
+
+    func peek(inClose: Double, inVolume: Double, index: Int) -> Double {
+        average.peek(inReal: force.next(close: inClose, volume: inVolume), index: index - 1)
+    }
+
+    mutating func update(inClose: Double, inVolume: Double, index: Int) -> Double? {
+        let value = force.advance(close: inClose, volume: inVolume)
+        guard index > 0 else { return nil }
+        return average.update(inReal: value, index: index - 1)
+    }
+}

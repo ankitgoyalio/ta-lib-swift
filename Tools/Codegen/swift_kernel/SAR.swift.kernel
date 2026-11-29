@@ -1,0 +1,31 @@
+// The pinned Loop establishes direction from the two seed bars.
+struct SARKernel: Sendable {
+    private var stop: ParabolicStop
+
+    init(
+        context: CalculationContext, optInAcceleration: Double, optInMaximum: Double
+    ) {
+        let acceleration = ParabolicStop.Acceleration(
+            initial: optInAcceleration, step: optInAcceleration, maximum: optInMaximum
+        )
+        stop = ParabolicStop(long: acceleration, short: acceleration)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInAcceleration: Double, optInMaximum: Double, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(
+            context: context, optInAcceleration: optInAcceleration, optInMaximum: optInMaximum
+        )
+        return kernel.stop.batch(high: inHigh, low: inLow, range: range)
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> Double {
+        stop.peek(high: inHigh, low: inLow, index: index)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> Double? {
+        stop.update(high: inHigh, low: inLow, index: index)
+    }
+}

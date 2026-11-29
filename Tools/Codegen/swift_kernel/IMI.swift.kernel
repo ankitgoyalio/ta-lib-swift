@@ -1,0 +1,44 @@
+// The pinned imi.c Batch and Stream rescan the signed candle bodies in
+// window order. A window with zero gains and losses returns 50.
+struct IMIKernel: Sendable {
+    private var window: RollingWindow<Double>
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        window = RollingWindow(capacity: optInTimePeriod - 1)
+    }
+
+    static func batch(
+        context: CalculationContext, inOpen: [Double], inClose: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedIMILookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inOpen: inOpen[index], inClose: inClose[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inOpen: Double, inClose: Double, index: Int) -> Double {
+        var gains = 0.0
+        var losses = 0.0
+        for offset in 0...window.count {
+            let difference = offset == window.count ? inClose - inOpen : window[offset]
+            let gain = (difference + abs(difference)) * 0.5
+            gains += gain
+            losses += gain - difference
+        }
+        let total = gains + losses
+        return total == 0 ? 50 : 100 * (gains / total)
+    }
+
+    mutating func update(inOpen: Double, inClose: Double, index: Int) -> Double? {
+        defer { window.append(inClose - inOpen) }
+        guard window.count == window.capacity else { return nil }
+        return peek(inOpen: inOpen, inClose: inClose, index: index)
+    }
+}

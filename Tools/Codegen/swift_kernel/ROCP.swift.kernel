@@ -1,0 +1,9 @@
+// The pinned rocp.c Batch and Stream compute the fractional change
+// against the same period-lagged input.
+typealias ROCPKernel = RateOfChangeKernel<ROCPFormula>
+
+enum ROCPFormula: RateOfChangeFormula {
+    static func evaluate(_ current: Double, _ previous: Double) -> Double {
+        (current - previous) / previous
+    }
+}

@@ -1,0 +1,25 @@
+
+// The pinned loop starts its sum at the requested start index, including
+// when preceding observations are available.
+struct CUMSUMKernel: Sendable {
+    private var total = 0.0
+
+    init(context: CalculationContext) {}
+
+    static func batch(context: CalculationContext, inReal: [Double], range: ClosedRange<Int>) -> [Double] {
+        var total = 0.0
+        return range.map { index in
+            total += inReal[index]
+            return total
+        }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        total + inReal
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        total += inReal
+        return total
+    }
+}

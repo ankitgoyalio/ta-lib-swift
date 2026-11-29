@@ -1,0 +1,9 @@
+// The pinned roc.c Batch and Stream compute the percentage change
+// against the same period-lagged input.
+typealias ROCKernel = RateOfChangeKernel<ROCFormula>
+
+enum ROCFormula: RateOfChangeFormula {
+    static func evaluate(_ current: Double, _ previous: Double) -> Double {
+        (current / previous - 1) * 100
+    }
+}

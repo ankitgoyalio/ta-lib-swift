@@ -1,0 +1,53 @@
+import Darwin
+
+// The pinned chop.c Batch and Stream sum true ranges chronologically
+// and use raw highs and lows for the window's price span.
+struct CHOPKernel: Sendable {
+    private let denominator: Double
+    private var window: RollingWindow<(high: Double, low: Double, close: Double)>
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        denominator = log10(Double(optInTimePeriod))
+        window = RollingWindow(capacity: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedCHOPLookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        var highest = inHigh
+        var lowest = inLow
+        var total = 0.0
+        for offset in 1...window.count {
+            let high = offset == window.count ? inHigh : window[offset].high
+            let low = offset == window.count ? inLow : window[offset].low
+            let previous = window[offset - 1].close
+            let trueHigh = previous > high ? previous : high
+            let trueLow = previous < low ? previous : low
+            total += trueHigh - trueLow
+            if high > highest { highest = high }
+            if low < lowest { lowest = low }
+        }
+        let distance = highest - lowest
+        return distance <= 0 || total <= 0 ? 100 : 100 * (log10(total / distance) / denominator)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        defer { window.append((inHigh, inLow, inClose)) }
+        guard window.count == window.capacity else { return nil }
+        return peek(inHigh: inHigh, inLow: inLow, inClose: inClose, index: index)
+    }
+}

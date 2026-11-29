@@ -1,0 +1,63 @@
+// The pinned Loop seeds both bands at the first stabilized ATR and starts
+// long. Thereafter each band ratchets independently using the previous close.
+struct SUPERTRENDKernel: Sendable {
+    private let lookback: Int
+    private let multiplier: Double
+    private var average: AverageTrueRangeState
+    private var upper = 0.0
+    private var lower = 0.0
+    private var previousClose = 0.0
+    private var rising = true
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInMultiplier: Double) {
+        lookback = context.resolvedSUPERTRENDLookback(optInTimePeriod, optInMultiplier)
+        multiplier = optInMultiplier
+        average = AverageTrueRangeState(period: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInTimePeriod: Int, optInMultiplier: Double, range: ClosedRange<Int>
+    ) -> SUPERTRENDBatchValues {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInMultiplier: optInMultiplier)
+        let seed = range.lowerBound - kernel.lookback
+        var line: [Double] = []
+        var trends: [Int] = []
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index],
+                                         inClose: inClose[index], index: index - seed) {
+                line.append(value.supertrend)
+                trends.append(value.trend)
+            }
+        }
+        return SUPERTRENDBatchValues(supertrend: line, trend: trends)
+    }
+
+    private mutating func advance(high: Double, low: Double, close: Double,
+                                  averageRange: Double, first: Bool) -> SUPERTRENDValue {
+        let midpoint = (high + low) / 2
+        let width = multiplier * averageRange
+        let basicUpper = midpoint + width
+        let basicLower = midpoint - width
+        if first || basicUpper < upper || previousClose > upper { upper = basicUpper }
+        if first || basicLower > lower || previousClose < lower { lower = basicLower }
+        if !first {
+            if rising, close < lower { rising = false }
+            else if !rising, close > upper { rising = true }
+        }
+        previousClose = close
+        return SUPERTRENDValue(supertrend: rising ? lower : upper, trend: rising ? 1 : -1)
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> SUPERTRENDValue {
+        var candidate = self
+        return candidate.advance(high: inHigh, low: inLow, close: inClose,
+                                 averageRange: average.peek(high: inHigh, low: inLow), first: false)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> SUPERTRENDValue? {
+        let value = average.update(high: inHigh, low: inLow, close: inClose, index: index)
+        guard index >= lookback, let value else { return nil }
+        return advance(high: inHigh, low: inLow, close: inClose, averageRange: value, first: index == lookback)
+    }
+}

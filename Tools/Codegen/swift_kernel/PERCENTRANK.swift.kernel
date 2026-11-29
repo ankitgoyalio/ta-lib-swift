@@ -1,0 +1,38 @@
+// The pinned percentrank.c Batch and Stream window counts only strictly
+// smaller preceding observations. The current observation enters the ring
+// after counting, so equal observations never raise the rank.
+struct PERCENTRANKKernel: Sendable {
+    private var window: RollingWindow<Double>
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        window = RollingWindow(capacity: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        range.map { index in
+            let current = inReal[index]
+            var less = 0
+            for previous in (index - optInTimePeriod)..<index where inReal[previous] < current {
+                less += 1
+            }
+            return Double(less) / Double(optInTimePeriod) * 100.0
+        }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        var less = 0
+        for previous in 0..<window.count where window[previous] < inReal {
+            less += 1
+        }
+        return Double(less) / Double(window.capacity) * 100.0
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let value = window.count == window.capacity ? peek(inReal: inReal, index: index) : nil
+        window.append(inReal)
+        return value
+    }
+}

@@ -1,0 +1,26 @@
+// The pinned beta.c Batch and Stream use returns. Each window's first
+// price precedes the first return by one bar.
+struct BETAKernel: Sendable {
+    private var statistic: RollingStatistic<Beta>
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        statistic = RollingStatistic(period: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal0: [Double], inReal1: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        RollingStatistic<Beta>.batch(period: optInTimePeriod, range: range) {
+            .init(x: inReal0[$0], y: inReal1[$0])
+        }
+    }
+
+    func peek(inReal0: Double, inReal1: Double, index: Int) -> Double {
+        statistic.peek(.init(x: inReal0, y: inReal1))
+    }
+
+    mutating func update(inReal0: Double, inReal1: Double, index: Int) -> Double? {
+        statistic.update(.init(x: inReal0, y: inReal1))
+    }
+}

@@ -1,0 +1,35 @@
+// The pinned median.c Batch and Stream select the middle of a complete
+// window and average the two middle observations at an even period.
+struct MEDIANKernel: Sendable {
+    private var window: OrderStatisticWindow
+    private let lower: Int
+    private let upper: Int
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        window = OrderStatisticWindow(retaining: optInTimePeriod - 1)
+        lower = (optInTimePeriod - 1) / 2
+        upper = optInTimePeriod / 2
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        let seed = range.lowerBound - optInTimePeriod + 1
+        for index in seed..<range.lowerBound {
+            kernel.window.append(inReal[index])
+        }
+        return range.map { kernel.update(inReal: inReal[$0], index: $0)! }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        window.selecting(inReal, lower: lower, upper: upper)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let value = window.isReady ? peek(inReal: inReal, index: index) : nil
+        window.append(inReal)
+        return value
+    }
+}

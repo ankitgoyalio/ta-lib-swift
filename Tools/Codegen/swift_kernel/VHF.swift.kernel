@@ -1,0 +1,45 @@
+// The pinned Loop re-sums each window in chronological order.
+// The oldest close contributes to changes only, not to the extrema.
+struct VHFKernel: Sendable {
+    private var history: RollingWindow<Double>
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        history = RollingWindow(capacity: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedVHFLookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) { values.append(value) }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        var high = inReal
+        var low = inReal
+        var changes = 0.0
+        var previous = history[0]
+        for i in 1..<history.capacity {
+            let price = history[i]
+            changes += abs(price - previous)
+            if price > high { high = price }
+            if price < low { low = price }
+            previous = price
+        }
+        changes += abs(inReal - previous)
+        return changes > 0 ? (high - low) / changes : 0
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let result = history.count == history.capacity ? peek(inReal: inReal, index: index) : nil
+        history.append(inReal)
+        return result
+    }
+}

@@ -1,0 +1,47 @@
+// The pinned Loop tracks phase crossings and measures distance from the
+// trendline formed from raw prices.
+struct HT_TRENDMODEKernel: CycleKernel {
+    let lookback: Int
+    private var transform = HilbertTransform(firstTransformIndex: 37)
+    private var phase = DominantCyclePhase()
+    private var trendline = HilbertTrendline()
+    private var wave = (sine: 0.0, leadSine: 0.0)
+    private var daysSinceCrossing = 0
+
+    init(context: CalculationContext) {
+        lookback = context.resolvedHT_TRENDMODELookback()
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], range: ClosedRange<Int>) -> [Int] {
+        var kernel = Self(context: context)
+        return kernel.replay(inReal, range: range)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Int? {
+        trendline.push(price: inReal)
+        guard let sample = transform.update(price: inReal, index: index) else { return nil }
+        let previousPhase = phase.value
+        let angle = phase.update(sample)
+        let previousWave = wave
+        wave = DominantCyclePhase.sinePair(phase: angle)
+        let average = trendline.update(period: sample.roundedPeriod)
+
+        let crossedUp = wave.sine > wave.leadSine && previousWave.sine <= previousWave.leadSine
+        let crossedDown = wave.sine < wave.leadSine && previousWave.sine >= previousWave.leadSine
+        let crossed = crossedUp || crossedDown
+        if crossed { daysSinceCrossing = 0 }
+        daysSinceCrossing += 1
+        guard index >= lookback else { return nil }
+
+        if average != 0 && abs((sample.smoothedPrice - average) / average) >= 0.015 { return 1 }
+        if crossed || Double(daysSinceCrossing) < 0.5 * sample.smoothPeriod { return 0 }
+        let advance = angle - previousPhase
+        if sample.smoothPeriod != 0
+            && advance > 0.67 * 360 / sample.smoothPeriod
+            && advance < 1.5 * 360 / sample.smoothPeriod
+        {
+            return 0
+        }
+        return 1
+    }
+}

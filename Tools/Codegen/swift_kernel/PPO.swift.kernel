@@ -1,0 +1,27 @@
+// The pinned Composed plan feeds two MA children with independent seeds.
+struct PPOKernel: Sendable {
+    private var oscillator: PercentageMAOscillator
+
+    init(context: CalculationContext, optInFastPeriod: Int, optInSlowPeriod: Int, optInMAType: MovingAverageType) {
+        oscillator = PercentageMAOscillator(
+            context: context, optInFastPeriod: optInFastPeriod, optInSlowPeriod: optInSlowPeriod,
+            optInMAType: optInMAType
+        )
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], optInFastPeriod: Int,
+                      optInSlowPeriod: Int, optInMAType: MovingAverageType, range: ClosedRange<Int>) -> [Double] {
+        PercentageMAOscillator.batch(
+            context: context, inReal: inReal, optInFastPeriod: optInFastPeriod,
+            optInSlowPeriod: optInSlowPeriod, optInMAType: optInMAType, range: range
+        )
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        oscillator.peek(inReal: inReal, index: index)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        oscillator.update(inReal: inReal, index: index)
+    }
+}

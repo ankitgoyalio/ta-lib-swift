@@ -1,0 +1,231 @@
+// The pinned cg.c Batch and Stream carry shifted rolling sums. Rebuild
+// or change representation when the recurrence can no longer share its scale.
+struct CGKernel: Sendable {
+    private var prices: RollingWindow<Double>
+    private var moments: GravityMoments
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        prices = RollingWindow(capacity: optInTimePeriod - 1)
+        moments = GravityMoments(period: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedCGLookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        var candidate = moments
+        return candidate.advance(inReal, previous: prices)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { prices.append(inReal) }
+        guard prices.count == prices.capacity else { return nil }
+        return moments.advance(inReal, previous: prices)
+    }
+}
+
+// The packed integer limbs preserve the pinned rolling numerator and
+// denominator when the entire window fits their common binary scale.
+private struct GravityMoments: Sendable {
+    private let period: Double
+    private let width2: Double
+    private let width3: Double
+    private let limit2: Double
+    private let limit3: Double
+    private let head2: Double
+    private let head3: Double
+    private var half = 1.0
+    private var sticky = 0
+    private var packing: Packing?
+    private var numerator = Parts()
+    private var denominator = Parts()
+
+    init(period: Int) {
+        self.period = Double(period)
+        var weight = 1.0
+        while weight < Double(period) * Double(period + 1) * 0.5 { weight *= 2 }
+        let width2 = 9007199254740992.0 / weight
+        let width3 = min(width2, 67108864)
+        self.width2 = width2
+        self.width3 = width3
+        limit2 = 0.25 * width2 * width2
+        limit3 = 0.25 * width2 * width3 * width3
+        var head2 = 1.0
+        while head2 * head2 * 9007199254740992.0 < limit2 { head2 *= 2 }
+        self.head2 = head2
+        var head3 = 1.0
+        while head3 * head3 * 9007199254740992.0 < limit3 { head3 *= 2 }
+        self.head3 = head3
+    }
+
+    mutating func advance(_ input: Double, previous: RollingWindow<Double>) -> Double {
+        func sample(_ index: Int) -> Double { index == previous.count ? input : previous[index] }
+        if let packing, let parts = packing.fitting(input) {
+            add(parts)
+        } else if packing == nil && sticky > 0 {
+            sticky -= 1
+        } else {
+            packing = selectPacking(sample, count: previous.count + 1)
+            if let packing {
+                numerator = Parts()
+                denominator = Parts()
+                for index in 0...previous.count { add(packing.split(sample(index))) }
+            }
+        }
+
+        let num: Double
+        let den: Double
+        if let packing {
+            num = packing.join(numerator)
+            den = packing.join(denominator)
+            let outgoing = packing.split(sample(0))
+            denominator.subtract(outgoing, weight: 1)
+            numerator.subtract(outgoing, weight: period)
+        } else {
+            var sum = 0.0
+            var weighted = 0.0
+            for index in 0...previous.count {
+                sum += sample(index)
+                weighted += sum
+            }
+            num = weighted
+            den = sum
+        }
+        return den != 0 ? -num / den : -(period + 1) * 0.5
+    }
+
+    private mutating func add(_ parts: Parts) {
+        denominator.add(parts)
+        numerator.add(denominator)
+    }
+
+    private mutating func selectPacking(_ sample: (Int) -> Double, count: Int) -> Packing? {
+        var largest = 0.0
+        var largestIndex = 0
+        for index in 0..<count {
+            let magnitude = abs(sample(index))
+            if magnitude >= largest {
+                largest = magnitude
+                largestIndex = index
+            }
+        }
+        if largest > 0 && largest <= Double.greatestFiniteMagnitude {
+            while half * 65536 <= largest { half *= 65536 }
+            while half * 2 <= largest { half *= 2 }
+            while half > largest * 65536 { half *= 1 / 65536 }
+            while half > largest { half *= 0.5 }
+        }
+
+        let scale2 = min(limit2 * 0.5 / half, 4.49423283715579e307)
+        let scale3 = min(limit3 * 0.5 / half, 4.49423283715579e307)
+        let packings = [
+            Packing(threeLimbs: false, width: width2, limit: limit2, scale: scale2 / head2),
+            Packing(threeLimbs: false, width: width2, limit: limit2, scale: scale2),
+            Packing(threeLimbs: true, width: width3, limit: limit3, scale: scale3 / head3),
+            Packing(threeLimbs: true, width: width3, limit: limit3, scale: scale3),
+        ]
+        var fits = [true, true, true, true]
+        var lastFailure: Int?
+        for index in 0..<count {
+            let input = sample(index)
+            for candidate in packings.indices where fits[candidate] || candidate == 3 {
+                let scaled = abs(input * packings[candidate].scale)
+                let limit = packings[candidate].limit
+                let integral = scaled >= 4503599627370496 || (scaled + 4503599627370496) - 4503599627370496 == scaled
+                if !(scaled < limit) || !integral || (scaled == 0 && input != 0) {
+                    fits[candidate] = false
+                    if candidate == 3 { lastFailure = index }
+                }
+            }
+        }
+        if let lastFailure {
+            sticky = min(lastFailure, largestIndex)
+            return nil
+        }
+        return packings[fits.firstIndex(of: true)!]
+    }
+
+    private struct Parts {
+        var high = 0.0
+        var middle = 0.0
+        var low = 0.0
+
+        mutating func add(_ value: Self) {
+            high += value.high
+            middle += value.middle
+            low += value.low
+        }
+
+        mutating func subtract(_ value: Self, weight: Double) {
+            high -= weight * value.high
+            middle -= weight * value.middle
+            low -= weight * value.low
+        }
+    }
+
+    private struct Packing {
+        let threeLimbs: Bool
+        let width: Double
+        let inverse: Double
+        let square: Double
+        let inverseSquare: Double
+        let limit: Double
+        let scale: Double
+
+        init(threeLimbs: Bool, width: Double, limit: Double, scale: Double) {
+            self.threeLimbs = threeLimbs
+            self.width = width
+            inverse = 1 / width
+            square = width * width
+            inverseSquare = inverse * inverse
+            self.limit = limit
+            self.scale = scale
+        }
+
+        func fitting(_ input: Double) -> Parts? {
+            let scaled = input * scale
+            guard abs(scaled) < limit, scaled != 0 || input == 0 else { return nil }
+            let parts = split(input)
+            return rounded(parts.low) == parts.low ? parts : nil
+        }
+
+        func split(_ input: Double) -> Parts {
+            let scaled = input * scale
+            if !threeLimbs {
+                let high = rounded(scaled * inverse)
+                return Parts(high: high, low: scaled - high * width)
+            }
+            let high = rounded(scaled * inverseSquare)
+            let rest = scaled - high * square
+            let middle = rounded(rest * inverse)
+            return Parts(high: high, middle: middle, low: rest - middle * width)
+        }
+
+        func join(_ parts: Parts) -> Double {
+            if !threeLimbs { return parts.high * width + parts.low }
+            let lowCarry = rounded(parts.low * inverse)
+            let middle = parts.middle + lowCarry
+            let low = parts.low - lowCarry * width
+            let middleCarry = rounded(middle * inverse)
+            let remainder = (middle - middleCarry * width) * width + low
+            return (parts.high + middleCarry) * square + remainder
+        }
+
+        private func rounded(_ value: Double) -> Double {
+            (value + 6755399441055744) - 6755399441055744
+        }
+    }
+}

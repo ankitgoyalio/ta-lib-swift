@@ -1,0 +1,103 @@
+// The pinned Loop sorts the periods, then seeds each sum with its own
+// trailing window. Every leg removes its oldest term after the ratio.
+struct ULTOSCKernel: Sendable {
+    private let lookback: Int
+    private var short: Window
+    private var middle: Window
+    private var long: Window
+    private var previousClose = 0.0
+
+    init(context: CalculationContext, optInTimePeriod1: Int, optInTimePeriod2: Int, optInTimePeriod3: Int) {
+        let periods = [optInTimePeriod1, optInTimePeriod2, optInTimePeriod3].sorted()
+        lookback = periods[2]
+        short = Window(period: periods[0])
+        middle = Window(period: periods[1])
+        long = Window(period: periods[2])
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double], optInTimePeriod1: Int, optInTimePeriod2: Int, optInTimePeriod3: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedULTOSCLookback(optInTimePeriod1, optInTimePeriod2, optInTimePeriod3)
+        var kernel = Self(context: context, optInTimePeriod1: optInTimePeriod1, optInTimePeriod2: optInTimePeriod2, optInTimePeriod3: optInTimePeriod3)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) { values.append(value) }
+        }
+        return values
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        let term = incoming(high: inHigh, low: inLow, close: inClose)
+        return Self.oscillator(short.peek(term), middle.peek(term), long.peek(term))
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        defer { previousClose = inClose }
+        guard index > 0 else { return nil }
+        let term = incoming(high: inHigh, low: inLow, close: inClose)
+        let a = index > lookback - short.period ? short.update(term) : 0
+        let b = index > lookback - middle.period ? middle.update(term) : 0
+        let c = long.update(term)
+        return index >= lookback ? Self.oscillator(a, b, c) : nil
+    }
+
+    private func incoming(high: Double, low: Double, close: Double) -> Term {
+        Term(buying: close - min(low, previousClose),
+             range: TrueRangeState.value(high: high, low: low, previousClose: previousClose))
+    }
+
+    private static func oscillator(_ a: Double, _ b: Double, _ c: Double) -> Double {
+        var total = 0.0
+        total += 4 * a
+        total += 2 * b
+        total += c
+        return 100 * (total / 7)
+    }
+
+    private struct Term: Sendable {
+        let buying: Double
+        let range: Double
+
+        var ratio: Double { range > 0 ? buying / range : 0 }
+    }
+
+    private struct Window: Sendable {
+        let period: Int
+        private var history: RollingWindow<Term>
+        private var total = Term(buying: 0, range: 0)
+        private var nullRun = 0
+
+        init(period: Int) {
+            self.period = period
+            history = RollingWindow(capacity: period - 1)
+        }
+
+        func peek(_ term: Term) -> Double {
+            sum(term, nulls: nextNullRun(term)).ratio
+        }
+
+        mutating func update(_ term: Term) -> Double {
+            nullRun = nextNullRun(term)
+            total = sum(term, nulls: nullRun)
+            let ratio = total.ratio
+            if history.count == history.capacity {
+                let trailing = period == 1 ? term : history[0]
+                total = Term(buying: total.buying - trailing.buying, range: total.range - trailing.range)
+            }
+            history.append(term)
+            return ratio
+        }
+
+        private func nextNullRun(_ term: Term) -> Int {
+            term.range + abs(term.buying) <= 0 ? min(period, nullRun + 1) : 0
+        }
+
+        private func sum(_ term: Term, nulls: Int) -> Term {
+            if nulls == period { return Term(buying: 0, range: 0) }
+            return Term(buying: total.buying + term.buying, range: total.range + term.range)
+        }
+    }
+}

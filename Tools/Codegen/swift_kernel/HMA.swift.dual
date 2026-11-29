@@ -1,0 +1,46 @@
+// When both secondary WMA periods are one, the reference uses the price
+// directly and skips the intermediate difference ring.
+struct HMAModeA: Sendable {
+    private var full: WeightedAverage
+
+    init(context: CalculationContext, optInTimePeriod: Int, sharesPrices: Bool) {
+        full = WeightedAverage(period: optInTimePeriod, sharesPrices: sharesPrices)
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double { 2 * inReal - full.peek(inReal, tape: tape) }
+
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? {
+        guard let value = full.update(inReal, tape: tape) else { return nil }
+        return 2 * inReal - value
+    }
+}
+
+// The half-window starts at the same output bar as the full window.
+struct HMAModeB: Sendable {
+    private let period: Int
+    private let halfStart: Int
+    private var full: WeightedAverage
+    private var half: WeightedAverage
+    private var smoothing: WeightedAverage
+
+    init(context: CalculationContext, optInTimePeriod: Int, sharesPrices: Bool) {
+        period = optInTimePeriod
+        halfStart = period - max(1, period / 2)
+        full = WeightedAverage(period: period, sharesPrices: sharesPrices)
+        half = WeightedAverage(period: max(1, period / 2), sharesPrices: sharesPrices)
+        smoothing = WeightedAverage(period: Int(Double(period).squareRoot()))
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double {
+        if period == 1 { return inReal }
+        return smoothing.peek(2 * half.peek(inReal, tape: tape) - full.peek(inReal, tape: tape))
+    }
+
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? {
+        if period == 1 { return inReal }
+        let fullValue = full.update(inReal, tape: tape)
+        let halfValue = index >= halfStart ? half.update(inReal, tape: tape) : nil
+        guard let fullValue, let halfValue else { return nil }
+        return smoothing.update(2 * halfValue - fullValue)
+    }
+}

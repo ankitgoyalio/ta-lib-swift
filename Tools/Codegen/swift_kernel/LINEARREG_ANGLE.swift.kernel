@@ -1,0 +1,3 @@
+// The pinned linearreg_angle.c Batch and Stream project the slope angle in degrees
+// from the shared chronological sliding regression sums.
+typealias LINEARREG_ANGLEKernel = LinearRegressionKernel<RegressionAngle>

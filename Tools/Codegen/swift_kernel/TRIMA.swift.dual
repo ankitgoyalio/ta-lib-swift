@@ -1,0 +1,78 @@
+// The odd window adds its right-side subtotal before removing the midpoint.
+// The even window adds that subtotal after removing the midpoint.
+struct TRIMAModeA: Sendable {
+    private var average: TriangularAverage
+
+    init(context: CalculationContext, optInTimePeriod: Int, sharesPrices: Bool) {
+        average = TriangularAverage(period: optInTimePeriod, odd: true, sharesPrices: sharesPrices)
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double { average.peek(inReal, tape: tape) }
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? { average.update(inReal, tape: tape) }
+}
+
+struct TRIMAModeB: Sendable {
+    private var average: TriangularAverage
+
+    init(context: CalculationContext, optInTimePeriod: Int, sharesPrices: Bool) {
+        average = TriangularAverage(period: optInTimePeriod, odd: false, sharesPrices: sharesPrices)
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double { average.peek(inReal, tape: tape) }
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? { average.update(inReal, tape: tape) }
+}
+
+private struct TriangularAverage: Sendable {
+    private let midpoint: Int
+    private let factor: Double
+    private let odd: Bool
+    private var history: AveragePriceWindow
+    private var numerator = 0.0
+    private var left = 0.0
+    private var right = 0.0
+    private var initialized = false
+
+    init(period: Int, odd: Bool, sharesPrices: Bool) {
+        self.odd = odd
+        midpoint = (period - 1) / 2
+        factor = 1 / (Double(midpoint + 1) * Double(period / 2 + 1))
+        history = AveragePriceWindow(capacity: period, sharesPrices: sharesPrices)
+    }
+
+    private func next(_ input: Double, tape: RollingWindow<Double>?) -> (numerator: Double, left: Double, right: Double) {
+        let middle = history[midpoint + 1, tape]
+        let removed = right - middle
+        let shifted = (numerator - left) + (odd ? right : removed)
+        return (shifted + input, (left - history[0, tape]) + middle, removed + input)
+    }
+
+    func peek(_ input: Double, tape: RollingWindow<Double>?) -> Double {
+        history.capacity == 1 ? 0.0 + input : next(input, tape: tape).numerator * factor
+    }
+
+    mutating func update(_ input: Double, tape: RollingWindow<Double>?) -> Double? {
+        // The odd arm's accumulator starts each period-one bar at +0.
+        if history.capacity == 1 { return 0.0 + input }
+        if initialized {
+            (numerator, left, right) = next(input, tape: tape)
+            history.append(input)
+        } else {
+            if history.count < history.capacity - 1 {
+                history.append(input)
+                return nil
+            }
+            for index in (0...midpoint).reversed() {
+                left += history[index, tape]
+                numerator += left
+            }
+            for index in (midpoint + 1)..<history.capacity {
+                let price = index == history.capacity - 1 ? input : history[index, tape]
+                right += price
+                numerator += right
+            }
+            history.append(input)
+            initialized = true
+        }
+        return numerator * factor
+    }
+}

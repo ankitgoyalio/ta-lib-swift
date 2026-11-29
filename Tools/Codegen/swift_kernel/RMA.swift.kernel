@@ -1,0 +1,30 @@
+
+// Match ATR's Wilder seed and the pinned fused recurrence.
+struct RMAKernel: MovingAverageKernel {
+    private let period: Int
+    private let beta: Double
+    private let alpha: Double
+    private let lookback: Int
+    private var average = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        beta = Double(period - 1) / Double(period)
+        alpha = 1 - beta
+        lookback = context.resolvedRMALookback(period)
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        (alpha * inReal).addingProduct(beta, average)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        if index < period {
+            average += inReal
+            if index == period - 1 { average /= Double(period) }
+        } else {
+            average = peek(inReal: inReal, index: index)
+        }
+        return index >= lookback ? average : nil
+    }
+}

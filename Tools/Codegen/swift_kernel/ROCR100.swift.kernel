@@ -1,0 +1,9 @@
+// The pinned rocr100.c Batch and Stream compute the price ratio scaled by 100
+// against the same period-lagged input.
+typealias ROCR100Kernel = RateOfChangeKernel<ROCR100Formula>
+
+enum ROCR100Formula: RateOfChangeFormula {
+    static func evaluate(_ current: Double, _ previous: Double) -> Double {
+        (current / previous) * 100
+    }
+}

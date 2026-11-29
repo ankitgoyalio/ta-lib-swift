@@ -1,0 +1,65 @@
+// The pinned cmou.c Batch and Stream use a rolling window of changes.
+// A full flat window clears accumulated gain and loss rounding residue.
+struct CMOUKernel: Sendable {
+    private let period: Int
+    private var changes: RollingWindow<Double>
+    private var previous = 0.0
+    private var gain = 0.0
+    private var loss = 0.0
+    private var flatRun = 0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        changes = RollingWindow(capacity: period - 1)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedCMOULookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        next(inReal, index: index).value
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer { previous = inReal }
+        guard index > 0 else { return nil }
+        let change = inReal - previous
+        let candidate = next(inReal, index: index)
+        gain = candidate.gain
+        loss = candidate.loss
+        flatRun = candidate.flatRun
+        changes.append(change)
+        return index >= period ? candidate.value : nil
+    }
+
+    private func next(_ input: Double, index: Int) -> (gain: Double, loss: Double, flatRun: Int, value: Double) {
+        let change = input - previous
+        let up = (change + abs(change)) * 0.5
+        var gain = self.gain + up
+        var loss = self.loss + (up - change)
+        let flatRun = abs(change) <= 0 ? min(self.flatRun + 1, period) : 0
+        guard index >= period else { return (gain, loss, flatRun, 0) }
+        if index > period && flatRun == period {
+            gain = 0
+            loss = 0
+        }
+        let total = gain + loss
+        let value = total > 0 ? (100 * (gain - loss)) / total : 0
+        let outgoing = period == 1 ? change : changes[0]
+        let outgoingUp = (outgoing + abs(outgoing)) * 0.5
+        return (gain - outgoingUp, loss - (outgoingUp - outgoing), flatRun, value)
+    }
+}

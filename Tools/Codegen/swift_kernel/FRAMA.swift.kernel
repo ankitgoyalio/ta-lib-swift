@@ -1,0 +1,60 @@
+// The pinned Loop reads two adjacent half-windows. Warm-up starts one bar
+// after the range seed and uses the last warm-up midpoint as the initial line.
+struct FRAMAKernel: Sendable {
+    private let period: Int
+    private let lookback: Int
+    private var currentHalf: BlockPriceExtrema
+    private var priorHalves: RollingWindow<PriceExtrema.Bounds>
+    private var previous = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        lookback = context.resolvedFRAMALookback(optInTimePeriod)
+        currentHalf = BlockPriceExtrema(period: optInTimePeriod / 2, ties: .suffix)
+        priorHalves = RollingWindow(capacity: optInTimePeriod / 2)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        let seed = range.lowerBound - kernel.lookback
+        var output: [Double] = []
+        output.reserveCapacity(range.count)
+        for index in (seed + 1)...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], index: index - seed) {
+                output.append(value)
+            }
+        }
+        return output
+    }
+
+    private func smooth(_ price: Double, newer: PriceExtrema.Bounds, older: PriceExtrema.Bounds) -> Double {
+        let first = newer.high - newer.low
+        let second = older.high - older.low
+        let total = (newer.high > older.high ? newer.high : older.high)
+            - (newer.low < older.low ? newer.low : older.low)
+        guard first > 0, second > 0, first + second > total else { return price }
+        let alpha = exp((-4.6 / 0.6931471805599453) * log((first + second) / total))
+        return (alpha * price).addingProduct(1 - alpha, previous)
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> Double {
+        let bar = PriceExtrema.Bounds(high: inHigh, low: inLow)
+        return smooth(bar.midpoint, newer: currentHalf.peek(bar), older: priorHalves[0])
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> Double? {
+        guard index > 0 else { return nil }
+        let bar = PriceExtrema.Bounds(high: inHigh, low: inLow)
+        if let bounds = currentHalf.update(bar) {
+            if index >= period {
+                previous = smooth(bar.midpoint, newer: bounds, older: priorHalves[0])
+            }
+            priorHalves.append(bounds)
+        }
+        if index == period - 1 { previous = bar.midpoint }
+        return index >= lookback ? previous : nil
+    }
+}

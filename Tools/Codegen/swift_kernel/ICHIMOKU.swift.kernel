@@ -1,0 +1,46 @@
+// The pinned Composed plan evaluates three MIDPRICE states. Span A averages
+// the already rounded midpoint values. Display Shift is separate from alignment.
+struct ICHIMOKUKernel: Sendable {
+    private var tenkan: PriceExtrema
+    private var kijun: PriceExtrema
+    private var senkouB: PriceExtrema
+
+    init(context: CalculationContext, optInTenkanPeriod: Int, optInKijunPeriod: Int, optInSenkouBPeriod: Int) {
+        tenkan = PriceExtrema(period: optInTenkanPeriod)
+        kijun = PriceExtrema(period: optInKijunPeriod)
+        senkouB = PriceExtrema(period: optInSenkouBPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInTenkanPeriod: Int, optInKijunPeriod: Int, optInSenkouBPeriod: Int,
+        range: ClosedRange<Int>
+    ) -> ICHIMOKUBatchValues {
+        let tenkan = PriceExtrema.midpointBatch(high: inHigh, low: inLow, period: optInTenkanPeriod, range: range)
+        let kijun = PriceExtrema.midpointBatch(high: inHigh, low: inLow, period: optInKijunPeriod, range: range)
+        let senkouB = PriceExtrema.midpointBatch(high: inHigh, low: inLow, period: optInSenkouBPeriod, range: range)
+        return ICHIMOKUBatchValues(
+            tenkanSen: tenkan, kijunSen: kijun,
+            senkouSpanA: zip(tenkan, kijun).map { ($0 + $1) / 2 },
+            senkouSpanB: senkouB
+        )
+    }
+
+    private func value(_ tenkan: Double, _ kijun: Double, _ senkouB: Double) -> ICHIMOKUValue {
+        ICHIMOKUValue(tenkanSen: tenkan, kijunSen: kijun, senkouSpanA: (tenkan + kijun) / 2, senkouSpanB: senkouB)
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> ICHIMOKUValue {
+        value(tenkan.peek(high: inHigh, low: inLow, index: index).midpoint,
+              kijun.peek(high: inHigh, low: inLow, index: index).midpoint,
+              senkouB.peek(high: inHigh, low: inLow, index: index).midpoint)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> ICHIMOKUValue? {
+        let conversion = tenkan.update(high: inHigh, low: inLow, index: index)
+        let base = kijun.update(high: inHigh, low: inLow, index: index)
+        let span = senkouB.update(high: inHigh, low: inLow, index: index)
+        guard let conversion, let base, let span else { return nil }
+        return value(conversion.midpoint, base.midpoint, span.midpoint)
+    }
+}

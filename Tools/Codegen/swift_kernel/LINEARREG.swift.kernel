@@ -1,0 +1,3 @@
+// The pinned linearreg.c Batch and Stream project the fitted endpoint at period minus one
+// from the shared chronological sliding regression sums.
+typealias LINEARREGKernel = LinearRegressionKernel<RegressionEndpoint>

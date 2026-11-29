@@ -1,0 +1,120 @@
+// SQZMOM Batch selects each child's C Batch body, including MIDPRICE's
+// block scan. The Composed stream opens the same legs at their own offsets.
+struct SQZMOMKernel: Sendable {
+    private var midprice: MIDPRICEKernel
+    private var centre: SMAKernel
+    private var rangeAverage: SMAKernel
+    private var bollinger: SMAKernel
+    private var deviation: STDDEVKernel
+    private var regression: LINEARREGKernel
+    private var trueRange: TRANGEKernel
+    private let stage: Int
+    private let keltnerSeed: Int
+    private let bollingerSeed: Int
+    private let lookback: Int
+    private let widths: Widths
+
+    init(context: CalculationContext, optInBBPeriod: Int, optInNbDev: Double, optInKCPeriod: Int,
+         optInFactorWide: Double, optInFactorNormal: Double, optInFactorNarrow: Double) {
+        lookback = context.resolvedSQZMOMLookback(
+            optInBBPeriod, optInNbDev, optInKCPeriod, optInFactorWide, optInFactorNormal, optInFactorNarrow
+        )
+        stage = lookback - (optInKCPeriod - 1)
+        keltnerSeed = stage - (optInKCPeriod - 1)
+        bollingerSeed = lookback - (optInBBPeriod - 1)
+        widths = Widths(deviations: optInNbDev, wide: optInFactorWide,
+                        normal: optInFactorNormal, narrow: optInFactorNarrow)
+        midprice = MIDPRICEKernel(context: context, optInTimePeriod: optInKCPeriod)
+        centre = SMAKernel(context: context, optInTimePeriod: optInKCPeriod)
+        rangeAverage = SMAKernel(context: context, optInTimePeriod: optInKCPeriod)
+        bollinger = SMAKernel(context: context, optInTimePeriod: optInBBPeriod)
+        deviation = STDDEVKernel(context: context, optInTimePeriod: optInBBPeriod, optInNbDev: 1)
+        regression = LINEARREGKernel(context: context, optInTimePeriod: optInKCPeriod)
+        trueRange = TRANGEKernel(context: context)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInBBPeriod: Int, optInNbDev: Double, optInKCPeriod: Int, optInFactorWide: Double,
+        optInFactorNormal: Double, optInFactorNarrow: Double, range: ClosedRange<Int>
+    ) -> SQZMOMBatchValues {
+        let lag = optInKCPeriod - 1
+        let stage = (range.lowerBound - lag)...range.upperBound
+        let midprice = MIDPRICEKernel.batch(context: context, inHigh: inHigh, inLow: inLow,
+                                            optInTimePeriod: optInKCPeriod, range: stage)
+        let centre = SMAKernel.batch(context: context, inReal: inClose, optInTimePeriod: optInKCPeriod, range: stage)
+        let relativeClose = midprice.indices.map {
+            inClose[stage.lowerBound + $0] - (midprice[$0] + centre[$0]) / 2
+        }
+        let trueRanges = TRANGEKernel.batch(context: context, inHigh: inHigh, inLow: inLow,
+                                            inClose: inClose, range: stage)
+        let stageOutput = lag...(stage.count - 1)
+        let band = SMAKernel.batch(context: context, inReal: trueRanges,
+                                    optInTimePeriod: optInKCPeriod, range: stageOutput)
+        let momentum = LINEARREGKernel.batch(context: context, inReal: relativeClose,
+                                             optInTimePeriod: optInKCPeriod, range: stageOutput)
+        let bollinger = SMAKernel.batch(context: context, inReal: inClose, optInTimePeriod: optInBBPeriod, range: range)
+        let deviation = STDDEVKernel.batch(context: context, inReal: inClose,
+                                            optInTimePeriod: optInBBPeriod, optInNbDev: 1, range: range)
+        let widths = Widths(deviations: optInNbDev, wide: optInFactorWide,
+                            normal: optInFactorNormal, narrow: optInFactorNarrow)
+        let squeeze = momentum.indices.map {
+            widths.squeeze(bollinger: bollinger[$0], deviation: deviation[$0], centre: centre[$0 + lag], band: band[$0])
+        }
+        return SQZMOMBatchValues(momentum: momentum, squeeze: squeeze)
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> SQZMOMValue {
+        let kIndex = index - keltnerSeed
+        let bIndex = index - bollingerSeed
+        let stageIndex = index - stage
+        let mid = midprice.peek(inHigh: inHigh, inLow: inLow, index: kIndex)
+        let centre = centre.peek(inReal: inClose, index: kIndex)
+        let tr = trueRange.peek(inHigh: inHigh, inLow: inLow, inClose: inClose, index: stageIndex + 1)
+        let band = rangeAverage.peek(inReal: tr, index: stageIndex)
+        let average = bollinger.peek(inReal: inClose, index: bIndex)
+        let stddev = deviation.peek(inReal: inClose, index: bIndex)
+        let momentum = regression.peek(inReal: inClose - (mid + centre) / 2, index: stageIndex)
+        return SQZMOMValue(momentum: momentum, squeeze: widths.squeeze(
+            bollinger: average, deviation: stddev, centre: centre, band: band
+        ))
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> SQZMOMValue? {
+        let kIndex = index - keltnerSeed
+        let bIndex = index - bollingerSeed
+        let stageIndex = index - stage
+        let mid = kIndex >= 0 ? midprice.update(inHigh: inHigh, inLow: inLow, index: kIndex) : nil
+        let centre = kIndex >= 0 ? centre.update(inReal: inClose, index: kIndex) : nil
+        let average = bIndex >= 0 ? bollinger.update(inReal: inClose, index: bIndex) : nil
+        let stddev = bIndex >= 0 ? deviation.update(inReal: inClose, index: bIndex) : nil
+        let tr = stageIndex >= -1 ? trueRange.update(
+            inHigh: inHigh, inLow: inLow, inClose: inClose, index: stageIndex + 1
+        ) : nil
+        let band = tr.flatMap { rangeAverage.update(inReal: $0, index: stageIndex) }
+        guard let mid, let centre,
+              let momentum = regression.update(inReal: inClose - (mid + centre) / 2, index: stageIndex),
+              let band, let average, let stddev, index >= lookback else { return nil }
+        return SQZMOMValue(momentum: momentum, squeeze: widths.squeeze(
+            bollinger: average, deviation: stddev, centre: centre, band: band
+        ))
+    }
+
+    private struct Widths: Sendable {
+        let deviations: Double
+        let wide: Double
+        let normal: Double
+        let narrow: Double
+
+        func squeeze(bollinger: Double, deviation: Double, centre: Double, band: Double) -> Int {
+            let width = deviation * deviations
+            let upper = bollinger + width
+            let lower = bollinger - width
+            if lower > centre - narrow * band && upper < centre + narrow * band { return 3 }
+            if lower > centre - normal * band && upper < centre + normal * band { return 2 }
+            if lower > centre - wide * band && upper < centre + wide * band { return 1 }
+            if lower < centre - wide * band && upper > centre + wide * band { return -1 }
+            return 0
+        }
+    }
+}

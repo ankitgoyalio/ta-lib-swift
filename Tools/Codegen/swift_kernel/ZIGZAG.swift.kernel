@@ -1,0 +1,79 @@
+// The pinned zigzag.c Loop tests reversal before extension. On Apple silicon
+// TA_MIN_LT/TA_MAX_GT select the price's zero sign independently of the
+// non-strict comparison that moves the pivot index to the latest bar.
+struct ZIGZAGKernel: Sendable {
+    private let minimumLength: Int
+    private let up: Double
+    private let down: Double
+    private var trend = -1
+    private var pivot = 0.0
+    private var pivotIndex = 0
+
+    init(context: CalculationContext, optInSensitivity: Double, optInMinTrendLength: Int) {
+        minimumLength = optInMinTrendLength
+        let sensitivity = optInSensitivity / 100
+        up = 1 + sensitivity
+        down = 1 - sensitivity
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInSensitivity: Double, optInMinTrendLength: Int, range: ClosedRange<Int>
+    ) -> ZIGZAGBatchValues {
+        var kernel = Self(context: context, optInSensitivity: optInSensitivity,
+                          optInMinTrendLength: optInMinTrendLength)
+        let seed = range.lowerBound - optInMinTrendLength
+        kernel.pivot = inLow[seed]
+        kernel.pivotIndex = seed
+        var values: [Double] = []
+        var trends: [Int] = []
+        var pivots: [Int] = []
+        for index in (seed + 1)...range.upperBound {
+            let value = kernel.advance(high: inHigh[index], low: inLow[index], index: index)
+            if index >= range.lowerBound {
+                values.append(value.zigZag)
+                trends.append(value.trend)
+                pivots.append(value.pivotIdx)
+            }
+        }
+        return ZIGZAGBatchValues(zigZag: values, trend: trends, pivotIdx: pivots)
+    }
+
+    private mutating func advance(high: Double, low: Double, index: Int) -> ZIGZAGValue {
+        let canReverse = index - pivotIndex >= minimumLength
+        if trend < 0 {
+            if high >= pivot * up, canReverse {
+                trend = 1
+                pivot = high
+                pivotIndex = index
+            } else {
+                if low <= pivot { pivotIndex = index }
+                pivot = Darwin.fmin(pivot, low)
+            }
+        } else {
+            if low <= pivot * down, canReverse {
+                trend = -1
+                pivot = low
+                pivotIndex = index
+            } else {
+                if high >= pivot { pivotIndex = index }
+                pivot = Darwin.fmax(pivot, high)
+            }
+        }
+        return ZIGZAGValue(zigZag: pivot, trend: trend, pivotIdx: pivotIndex)
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> ZIGZAGValue {
+        var candidate = self
+        return candidate.advance(high: inHigh, low: inLow, index: index)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> ZIGZAGValue? {
+        if index == 0 {
+            pivot = inLow
+            return nil
+        }
+        let value = advance(high: inHigh, low: inLow, index: index)
+        return index >= minimumLength ? value : nil
+    }
+}

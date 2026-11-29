@@ -1,0 +1,30 @@
+// The pinned Loop is SMA over close minus open, in the same sum order.
+struct QSTICKKernel: Sendable {
+    private var average: SMAKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        average = SMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inOpen: [Double], inClose: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedQSTICKLookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inOpen: inOpen[index], inClose: inClose[index], index: index - seed) { values.append(value) }
+        }
+        return values
+    }
+
+    func peek(inOpen: Double, inClose: Double, index: Int) -> Double {
+        average.peek(inReal: inClose - inOpen, index: index)
+    }
+
+    mutating func update(inOpen: Double, inClose: Double, index: Int) -> Double? {
+        average.update(inReal: inClose - inOpen, index: index)
+    }
+}

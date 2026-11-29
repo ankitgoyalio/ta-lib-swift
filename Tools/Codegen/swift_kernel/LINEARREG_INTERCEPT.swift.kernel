@@ -1,0 +1,3 @@
+// The pinned linearreg_intercept.c Batch and Stream project the fitted value at position zero
+// from the shared chronological sliding regression sums.
+typealias LINEARREG_INTERCEPTKernel = LinearRegressionKernel<RegressionIntercept>

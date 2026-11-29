@@ -1,0 +1,31 @@
+// The pinned recurrence starts at the seed price and holds its prior value
+// when the fourth-power denominator would produce a nonfinite step.
+struct MCGDKernel: CycleKernel {
+    let lookback: Int
+    private let period: Double
+    private var previous = 0.0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        lookback = context.resolvedMCGDLookback(optInTimePeriod)
+        period = Double(optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        return kernel.replay(inReal, range: range)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        if index == 0 {
+            previous = inReal
+        } else {
+            let ratio = inReal / previous
+            let square = ratio * ratio
+            let candidate = previous + (inReal - previous) / (period * (square * square))
+            if candidate.isFinite { previous = candidate }
+        }
+        return index >= lookback ? previous : nil
+    }
+}

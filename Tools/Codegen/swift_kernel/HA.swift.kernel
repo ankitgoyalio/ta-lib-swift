@@ -1,0 +1,57 @@
+
+// The pinned HA prologue seeds from (open + close) / 2 of the anchor bar.
+// Subsequent opens depend on the previous candle, even during stabilization.
+struct HAKernel: Sendable {
+    private var previous: HAValue?
+
+    init(context: CalculationContext) {}
+
+    static func batch(
+        context: CalculationContext, inOpen: [Double], inHigh: [Double], inLow: [Double], inClose: [Double],
+        range: ClosedRange<Int>
+    ) -> HABatchValues {
+        let first = range.lowerBound - context.haLookback()
+        var kernel = HAKernel(context: context)
+        var open: [Double] = []
+        var high: [Double] = []
+        var low: [Double] = []
+        var close: [Double] = []
+        for index in first...range.upperBound {
+            let next = kernel.advance(open: inOpen[index], high: inHigh[index], low: inLow[index], close: inClose[index])
+            if index >= range.lowerBound {
+                open.append(next.open)
+                high.append(next.high)
+                low.append(next.low)
+                close.append(next.close)
+            }
+        }
+        return HABatchValues(open: open, high: high, low: low, close: close)
+    }
+
+    func peek(inOpen: Double, inHigh: Double, inLow: Double, inClose: Double, index: Int) -> HAValue {
+        candle(open: inOpen, high: inHigh, low: inLow, close: inClose)
+    }
+
+    mutating func update(inOpen: Double, inHigh: Double, inLow: Double, inClose: Double, index: Int) -> HAValue? {
+        advance(open: inOpen, high: inHigh, low: inLow, close: inClose)
+    }
+
+    private mutating func advance(open: Double, high: Double, low: Double, close: Double) -> HAValue {
+        let next = candle(open: open, high: high, low: low, close: close)
+        previous = next
+        return next
+    }
+
+    private func candle(open: Double, high: Double, low: Double, close: Double) -> HAValue {
+        let haOpen = previous.map { ($0.open + $0.close) / 2 } ?? (open + close) / 2
+        let haClose = (((open + high) + low) + close) / 4
+        var haHigh = high
+        var haLow = low
+        // A tie keeps the incumbent, including the sign of zero.
+        if haOpen > haHigh { haHigh = haOpen }
+        if haClose > haHigh { haHigh = haClose }
+        if haOpen < haLow { haLow = haOpen }
+        if haClose < haLow { haLow = haClose }
+        return HAValue(open: haOpen, high: haHigh, low: haLow, close: haClose)
+    }
+}

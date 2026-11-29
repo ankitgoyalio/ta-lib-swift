@@ -1,0 +1,33 @@
+// The pinned C body accumulates from zero at the requested range anchor.
+struct ADKernel: Sendable {
+    private var value = 0.0
+
+    init(context: CalculationContext) {}
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        inClose: [Double], inVolume: [Double], range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context)
+        return replayVolume(range: range, lookback: 0) { bar, index in
+            kernel.update(inHigh: inHigh[bar], inLow: inLow[bar], inClose: inClose[bar],
+                          inVolume: inVolume[bar], index: index)
+        }
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double {
+        value + Self.moneyFlow(high: inHigh, low: inLow, close: inClose, volume: inVolume)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, inVolume: Double, index: Int) -> Double? {
+        value = peek(inHigh: inHigh, inLow: inLow, inClose: inClose, inVolume: inVolume, index: index)
+        return value
+    }
+
+    // CMF uses the same pinned money-flow multiplier.
+    static func moneyFlow(high: Double, low: Double, close: Double, volume: Double) -> Double {
+        let range = high - low
+        guard range > 0 else { return 0 }
+        return (((close - low) - (high - close)) / range) * volume
+    }
+}

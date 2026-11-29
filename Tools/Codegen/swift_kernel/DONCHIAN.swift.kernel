@@ -1,0 +1,39 @@
+// Both pinned tiers carry extrema indices and compute the middle from the bounds.
+struct DONCHIANKernel: Sendable {
+    private var extrema: PriceExtrema
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        extrema = PriceExtrema(period: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> DONCHIANBatchValues {
+        let seed = range.lowerBound - optInTimePeriod + 1
+        var extrema = PriceExtrema(period: optInTimePeriod, firstIndex: seed)
+        var upper: [Double] = []
+        var middle: [Double] = []
+        var lower: [Double] = []
+        for index in seed...range.upperBound {
+            if let bounds = extrema.update(high: inHigh[index], low: inLow[index], index: index) {
+                upper.append(bounds.high)
+                middle.append(bounds.midpoint)
+                lower.append(bounds.low)
+            }
+        }
+        return DONCHIANBatchValues(realUpperBand: upper, realMiddleBand: middle, realLowerBand: lower)
+    }
+
+    private func value(_ bounds: PriceExtrema.Bounds) -> DONCHIANValue {
+        DONCHIANValue(realUpperBand: bounds.high, realMiddleBand: bounds.midpoint, realLowerBand: bounds.low)
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> DONCHIANValue {
+        value(extrema.peek(high: inHigh, low: inLow, index: index))
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> DONCHIANValue? {
+        extrema.update(high: inHigh, low: inLow, index: index).map(value)
+    }
+}

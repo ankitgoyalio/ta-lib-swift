@@ -1,0 +1,68 @@
+// The pinned er.c Batch and Stream track the net displacement and the
+// chronological sum of absolute changes over the same window.
+struct ERKernel: Sendable {
+    private let period: Int
+    private var prices: RollingWindow<Double>
+    private var previous = 0.0
+    private var previousTrailing = 0.0
+    private var total = 0.0
+    private var flatRun = 0
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        prices = RollingWindow(capacity: period)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedERLookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        next(inReal, index: index).value
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        defer {
+            previous = inReal
+            prices.append(inReal)
+        }
+        guard index > 0 else { return nil }
+        if index < period {
+            let delta = abs(previous - inReal)
+            total += delta
+            flatRun = delta <= 0 ? flatRun + 1 : 0
+            return nil
+        }
+        let candidate = next(inReal, index: index)
+        total = candidate.total
+        flatRun = candidate.flatRun
+        previousTrailing = prices[0]
+        return candidate.value
+    }
+
+    private func next(_ input: Double, index: Int) -> (total: Double, flatRun: Int, value: Double) {
+        var total = self.total
+        let trailing = prices[0]
+        if index > period { total -= abs(previousTrailing - trailing) }
+        let delta = abs(input - previous)
+        total += delta
+        let flatRun = delta <= 0 ? min(self.flatRun + 1, period) : 0
+        if index > period && flatRun == period { total = 0 }
+        let change = input - trailing
+        if total <= 0 || total <= change { return (total, flatRun, 1) }
+        let value = abs(change / total)
+        return (total, flatRun, value > 1 ? 1 : value)
+    }
+}

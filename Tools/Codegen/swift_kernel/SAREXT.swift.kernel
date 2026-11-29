@@ -1,0 +1,44 @@
+// The pinned Loop establishes direction from the two seed bars.
+struct SAREXTKernel: Sendable {
+    private var stop: ParabolicStop
+
+    init(
+        context: CalculationContext, optInStartValue: Double, optInOffsetOnReverse: Double,
+        optInAccelerationInitLong: Double, optInAccelerationLong: Double,
+        optInAccelerationMaxLong: Double, optInAccelerationInitShort: Double,
+        optInAccelerationShort: Double, optInAccelerationMaxShort: Double
+    ) {
+        let long = ParabolicStop.Acceleration(
+            initial: optInAccelerationInitLong, step: optInAccelerationLong, maximum: optInAccelerationMaxLong
+        )
+        let short = ParabolicStop.Acceleration(
+            initial: optInAccelerationInitShort, step: optInAccelerationShort, maximum: optInAccelerationMaxShort
+        )
+        stop = ParabolicStop(long: long, short: short, startValue: optInStartValue,
+                             reversalOffset: optInOffsetOnReverse, signed: true)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double],
+        optInStartValue: Double, optInOffsetOnReverse: Double,
+        optInAccelerationInitLong: Double, optInAccelerationLong: Double,
+        optInAccelerationMaxLong: Double, optInAccelerationInitShort: Double,
+        optInAccelerationShort: Double, optInAccelerationMaxShort: Double, range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(
+            context: context, optInStartValue: optInStartValue, optInOffsetOnReverse: optInOffsetOnReverse,
+            optInAccelerationInitLong: optInAccelerationInitLong, optInAccelerationLong: optInAccelerationLong,
+            optInAccelerationMaxLong: optInAccelerationMaxLong, optInAccelerationInitShort: optInAccelerationInitShort,
+            optInAccelerationShort: optInAccelerationShort, optInAccelerationMaxShort: optInAccelerationMaxShort
+        )
+        return kernel.stop.batch(high: inHigh, low: inLow, range: range)
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> Double {
+        stop.peek(high: inHigh, low: inLow, index: index)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> Double? {
+        stop.update(high: inHigh, low: inLow, index: index)
+    }
+}

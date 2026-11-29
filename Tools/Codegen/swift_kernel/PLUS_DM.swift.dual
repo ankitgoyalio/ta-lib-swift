@@ -1,0 +1,9 @@
+// The pinned plus_dm.c period-one arm uses one raw movement without true-range normalization.
+// The longer-period arm uses the Wilder seed and recurrence.
+enum PLUS_DMLeg: DirectionalLeg {
+    static let positive = true
+    static let usesTrueRange = false
+}
+
+typealias PLUS_DMModeA = RawDirectionalMode<PLUS_DMLeg>
+typealias PLUS_DMModeB = SmoothedDirectionalMode<PLUS_DMLeg>

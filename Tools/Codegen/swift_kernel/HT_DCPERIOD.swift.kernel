@@ -1,0 +1,19 @@
+// The pinned Loop discards nine WMA steps after the three-bar WMA seed.
+struct HT_DCPERIODKernel: CycleKernel {
+    let lookback: Int
+    private var transform = HilbertTransform(firstTransformIndex: 12)
+
+    init(context: CalculationContext) {
+        lookback = context.resolvedHT_DCPERIODLookback()
+    }
+
+    static func batch(context: CalculationContext, inReal: [Double], range: ClosedRange<Int>) -> [Double] {
+        var kernel = Self(context: context)
+        return kernel.replay(inReal, range: range)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let sample = transform.update(price: inReal, index: index)
+        return index >= lookback ? sample?.smoothPeriod : nil
+    }
+}

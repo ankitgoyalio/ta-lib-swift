@@ -1,0 +1,34 @@
+// The pinned bop.c pointwise body returns zero for a nonpositive
+// high–low range before dividing the signed candle body.
+struct BOPKernel: Sendable {
+
+
+    init(context: CalculationContext) {
+
+    }
+
+    static func batch(
+        context: CalculationContext, inOpen: [Double], inHigh: [Double], inLow: [Double], inClose: [Double],
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        let seed = range.lowerBound - context.resolvedBOPLookback()
+        var kernel = Self(context: context)
+        var values: [Double] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inOpen: inOpen[index], inHigh: inHigh[index], inLow: inLow[index], inClose: inClose[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    func peek(inOpen: Double, inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double {
+        let range = inHigh - inLow
+        return range <= 0 ? 0 : (inClose - inOpen) / range
+    }
+
+    mutating func update(inOpen: Double, inHigh: Double, inLow: Double, inClose: Double, index: Int) -> Double? {
+        peek(inOpen: inOpen, inHigh: inHigh, inLow: inLow, inClose: inClose, index: index)
+    }
+}

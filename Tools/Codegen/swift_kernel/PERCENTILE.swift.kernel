@@ -1,0 +1,37 @@
+// The pinned percentile.c Batch and Stream use the clamped nearest rank
+// of a complete window.
+struct PERCENTILEKernel: Sendable {
+    private var window: OrderStatisticWindow
+    private let lower: Int
+    private let upper: Int
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInPercentile: Double) {
+        window = OrderStatisticWindow(retaining: optInTimePeriod - 1)
+        // Multiply before dividing so exact ranks do not round up.
+        let rank = Int((optInPercentile * Double(optInTimePeriod) / 100.0).rounded(.up))
+        lower = min(max(rank, 1), optInTimePeriod) - 1
+        upper = lower
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, optInPercentile: Double,
+        range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInPercentile: optInPercentile)
+        let seed = range.lowerBound - optInTimePeriod + 1
+        for index in seed..<range.lowerBound {
+            kernel.window.append(inReal[index])
+        }
+        return range.map { kernel.update(inReal: inReal[$0], index: $0)! }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        window.selecting(inReal, lower: lower, upper: upper)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let value = window.isReady ? peek(inReal: inReal, index: index) : nil
+        window.append(inReal)
+        return value
+    }
+}

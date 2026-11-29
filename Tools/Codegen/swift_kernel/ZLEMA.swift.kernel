@@ -1,0 +1,32 @@
+
+// EMA consumes the de-lagged observations once the first lag is available.
+struct ZLEMAKernel: TapeBackedAverage {
+    private let period: Int
+    private let lookback: Int
+    private var history: AveragePriceWindow
+    private var ema: SeededEMA
+
+    init(context: CalculationContext, optInTimePeriod: Int, sharesPrices: Bool = false) {
+        period = optInTimePeriod
+        lookback = context.resolvedZLEMALookback(period)
+        history = AveragePriceWindow(capacity: (period - 1) / 2, sharesPrices: sharesPrices)
+        ema = SeededEMA(period: period)
+    }
+
+    func peek(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double {
+        if period == 1 { return inReal }
+        let lagged = history.capacity == 0 ? inReal : history[0, tape]
+        return ema.next(2 * inReal - lagged)
+    }
+
+    mutating func update(inReal: Double, index: Int, tape: RollingWindow<Double>?) -> Double? {
+        if period == 1 { return index >= lookback ? inReal : nil }
+        var value: Double?
+        if index >= history.capacity {
+            let lagged = history.capacity == 0 ? inReal : history[0, tape]
+            value = ema.update(2 * inReal - lagged)
+        }
+        history.append(inReal)
+        return index >= lookback ? value : nil
+    }
+}

@@ -1,0 +1,45 @@
+// Both extrema select the newest matching observation, including after an expiry rescan.
+struct AROONKernel: Sendable {
+    private let period: Int
+    private let factor: Double
+    private var highs: RollingExtrema
+    private var lows: RollingExtrema
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        factor = 100 / Double(period)
+        highs = RollingExtrema(period: period + 1, minimum: false, maximum: true, newestOnRescan: true)
+        lows = RollingExtrema(period: period + 1, minimum: true, maximum: false, newestOnRescan: true)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> AROONBatchValues {
+        let seed = range.lowerBound - context.resolvedAROONLookback(optInTimePeriod)
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        var values: [AROONValue] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return AROONBatchValues(aroonDown: values.map(\.aroonDown), aroonUp: values.map(\.aroonUp))
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> AROONValue {
+        let high = highs.peek(inHigh, index: index).max!
+        let low = lows.peek(inLow, index: index).min!
+        return AROONValue(aroonDown: factor * Double(period - (index - low.index)),
+                          aroonUp: factor * Double(period - (index - high.index)))
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> AROONValue? {
+        let high = highs.update(inHigh, index: index)?.max
+        let low = lows.update(inLow, index: index)?.min
+        guard let high, let low else { return nil }
+        return AROONValue(aroonDown: factor * Double(period - (index - low.index)),
+                          aroonUp: factor * Double(period - (index - high.index)))
+    }
+}

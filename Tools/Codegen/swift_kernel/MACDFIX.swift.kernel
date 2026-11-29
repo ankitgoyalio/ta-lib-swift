@@ -1,0 +1,79 @@
+// The pinned macdfix.c Batch and Stream bodies use the fixed 0.15 and 0.075
+// coefficients. Both price legs finish their SMA seed at the end of the
+// same 26-bar window before feeding the stabilized signal EMA.
+struct MACDFIXKernel: Sendable {
+    private let firstLine: Int
+    private let lookback: Int
+    private var fast: FixedEMA
+    private var slow: FixedEMA
+    private var signal: EMAKernel
+
+    init(context: CalculationContext, optInSignalPeriod: Int) {
+        firstLine = context.resolvedEMALookback(26)
+        lookback = context.resolvedMACDFIXLookback(optInSignalPeriod)
+        fast = FixedEMA(period: 12, start: 14, coefficient: 0.15)
+        slow = FixedEMA(period: 26, start: 0, coefficient: 0.075)
+        signal = EMAKernel(context: context, optInTimePeriod: optInSignalPeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInSignalPeriod: Int,
+        range: ClosedRange<Int>
+    ) -> MACDFIXBatchValues {
+        let seed = range.lowerBound - context.resolvedMACDFIXLookback(optInSignalPeriod)
+        var kernel = Self(context: context, optInSignalPeriod: optInSignalPeriod)
+        var values: [MACDFIXValue] = []
+        values.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                values.append(value)
+            }
+        }
+        return MACDFIXBatchValues(line: values.map(\.line), signal: values.map(\.signal), histogram: values.map(\.histogram))
+    }
+
+    func peek(inReal: Double, index: Int) -> MACDFIXValue {
+        let line = fast.peek(inReal) - slow.peek(inReal)
+        let average = signal.peek(inReal: line, index: index - firstLine)
+        return MACDFIXValue(line: line, signal: average, histogram: line - average)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> MACDFIXValue? {
+        fast.update(inReal, index: index)
+        slow.update(inReal, index: index)
+        guard index >= firstLine else { return nil }
+        let line = fast.value - slow.value
+        guard let average = signal.update(inReal: line, index: index - firstLine), index >= lookback else { return nil }
+        return MACDFIXValue(line: line, signal: average, histogram: line - average)
+    }
+}
+
+// MACDFIX always shares the end of the 26-bar seed, even with automatic stabilization.
+private struct FixedEMA: Sendable {
+    let period: Int
+    let start: Int
+    let beta: Double
+    let alpha: Double
+    private(set) var value = 0.0
+
+    init(period: Int, start: Int, coefficient: Double) {
+        self.period = period
+        self.start = start
+        beta = 1 - coefficient
+        alpha = 1 - beta
+    }
+
+    func peek(_ input: Double) -> Double {
+        (alpha * input).addingProduct(beta, value)
+    }
+
+    mutating func update(_ input: Double, index: Int) {
+        guard index >= start else { return }
+        if index < start + period {
+            value += input
+            if index == start + period - 1 { value /= Double(period) }
+        } else {
+            value = peek(input)
+        }
+    }
+}

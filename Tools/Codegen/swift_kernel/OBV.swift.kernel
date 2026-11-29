@@ -1,0 +1,28 @@
+// The pinned C body seeds both preceding values at the range anchor.
+struct OBVKernel: Sendable {
+    private var previousPrice = 0.0
+    private var balance = 0.0
+
+    init(context: CalculationContext) {}
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], inVolume: [Double], range: ClosedRange<Int>
+    ) -> [Double] {
+        var kernel = Self(context: context)
+        return replayVolume(range: range, lookback: 0) { bar, index in
+            kernel.update(inReal: inReal[bar], inVolume: inVolume[bar], index: index)
+        }
+    }
+
+    func peek(inReal: Double, inVolume: Double, index: Int) -> Double {
+        if inReal > previousPrice { return balance + inVolume }
+        if inReal < previousPrice { return balance - inVolume }
+        return balance
+    }
+
+    mutating func update(inReal: Double, inVolume: Double, index: Int) -> Double? {
+        balance = index == 0 ? inVolume : peek(inReal: inReal, inVolume: inVolume, index: index)
+        previousPrice = inReal
+        return balance
+    }
+}

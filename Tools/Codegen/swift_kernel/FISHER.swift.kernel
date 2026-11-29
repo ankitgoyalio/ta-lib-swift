@@ -1,0 +1,68 @@
+import Darwin
+
+// The pinned fisher.c Batch uses block extrema and Stream uses ALT1
+// rolling extrema. Both feed the same recursive transform and lagged trigger.
+// Batch takes the pinned block extrema path. Streaming uses the ALT1 rolling extrema path.
+struct FISHERKernel: Sendable {
+    private let lookback: Int
+    private var extrema: RollingExtrema
+    private var transform = FisherTransform()
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        lookback = context.resolvedFISHERLookback(optInTimePeriod)
+        extrema = RollingExtrema(period: optInTimePeriod, minimum: true, maximum: true, newestOnRescan: false)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], optInTimePeriod: Int,
+        range: ClosedRange<Int>
+    ) -> FISHERBatchValues {
+        let first = range.lowerBound - context.resolvedFISHERLookback(optInTimePeriod)
+        let prices = (first...range.upperBound).map { (inHigh[$0] + inLow[$0]) / 2 }
+        let start = optInTimePeriod - 1
+        let indices = start...(prices.count - 1)
+        let highs = RollingExtrema.Direction.maximum.batch(prices, period: optInTimePeriod, range: indices)
+        let lows = RollingExtrema.Direction.minimum.batch(prices, period: optInTimePeriod, range: indices)
+        var transform = FisherTransform()
+        var fisher: [Double] = []
+        var trigger: [Double] = []
+        for (offset, index) in zip(highs.indices, indices) {
+            let value = transform.update(price: prices[index], high: highs[offset], low: lows[offset])
+            if first + index >= range.lowerBound {
+                fisher.append(value.fisher)
+                trigger.append(value.trigger)
+            }
+        }
+        return FISHERBatchValues(fisher: fisher, trigger: trigger)
+    }
+
+    func peek(inHigh: Double, inLow: Double, index: Int) -> FISHERValue {
+        let price = (inHigh + inLow) / 2
+        let bounds = extrema.peek(price, index: index)
+        var candidate = transform
+        return candidate.update(price: price, high: bounds.max!.value, low: bounds.min!.value)
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, index: Int) -> FISHERValue? {
+        let price = (inHigh + inLow) / 2
+        guard let bounds = extrema.update(price, index: index) else { return nil }
+        let value = transform.update(price: price, high: bounds.max!.value, low: bounds.min!.value)
+        return index >= lookback ? value : nil
+    }
+}
+
+private struct FisherTransform: Sendable {
+    private var smoothed = 0.0
+    private var previous = 0.0
+
+    mutating func update(price: Double, high: Double, low: Double) -> FISHERValue {
+        let distance = high - low
+        let ratio = abs(distance) <= 1e-14 * (abs(high) + abs(low)) ? 0.5 : (price - low) / distance
+        smoothed = (0.66 * (ratio - 0.5)).addingProduct(0.67, smoothed)
+        if smoothed > 0.99 { smoothed = 0.999 }
+        if smoothed < -0.99 { smoothed = -0.999 }
+        let fish = (0.5 * previous).addingProduct(0.5, log((1 + smoothed) / (1 - smoothed)))
+        defer { previous = fish }
+        return FISHERValue(fisher: fish, trigger: previous)
+    }
+}

@@ -1,0 +1,58 @@
+// The pinned Loop maps high and low before the add/snapshot/subtract SMA
+// steps. Near cancellation of high + low the inputs pass through unchanged.
+struct ACCBANDSKernel: Sendable {
+    private var upper: SMAKernel
+    private var middle: SMAKernel
+    private var lower: SMAKernel
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        upper = SMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+        middle = SMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+        lower = SMAKernel(context: context, optInTimePeriod: optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inHigh: [Double], inLow: [Double], inClose: [Double],
+        optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> ACCBANDSBatchValues {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod)
+        let seed = range.lowerBound - optInTimePeriod + 1
+        var upper: [Double] = []
+        var middle: [Double] = []
+        var lower: [Double] = []
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inHigh: inHigh[index], inLow: inLow[index],
+                                         inClose: inClose[index], index: index - seed) {
+                upper.append(value.realUpperBand)
+                middle.append(value.realMiddleBand)
+                lower.append(value.realLowerBand)
+            }
+        }
+        return ACCBANDSBatchValues(realUpperBand: upper, realMiddleBand: middle, realLowerBand: lower)
+    }
+
+    private func mapped(_ high: Double, _ low: Double) -> (upper: Double, lower: Double) {
+        let sum = high + low
+        if abs(sum) <= 1e-14 * (abs(high) + abs(low)) { return (high, low) }
+        let factor = 4 * (high - low) / sum
+        return (high * (1 + factor), low * (1 - factor))
+    }
+
+    func peek(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> ACCBANDSValue {
+        let bounds = mapped(inHigh, inLow)
+        return ACCBANDSValue(
+            realUpperBand: upper.peek(inReal: bounds.upper, index: index),
+            realMiddleBand: middle.peek(inReal: inClose, index: index),
+            realLowerBand: lower.peek(inReal: bounds.lower, index: index)
+        )
+    }
+
+    mutating func update(inHigh: Double, inLow: Double, inClose: Double, index: Int) -> ACCBANDSValue? {
+        let bounds = mapped(inHigh, inLow)
+        let top = upper.update(inReal: bounds.upper, index: index)
+        let center = middle.update(inReal: inClose, index: index)
+        let bottom = lower.update(inReal: bounds.lower, index: index)
+        guard let top, let center, let bottom else { return nil }
+        return ACCBANDSValue(realUpperBand: top, realMiddleBand: center, realLowerBand: bottom)
+    }
+}

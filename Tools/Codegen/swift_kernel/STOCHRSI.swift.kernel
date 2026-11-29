@@ -1,0 +1,45 @@
+// Batch aligns its producer and children to the requested start.
+// A stream carries those states forward from its opening history.
+struct STOCHRSIKernel: Sendable {
+    private var pipeline: StochasticPipeline
+    private var rsi: RSIKernel
+    private let rsiLookback: Int
+
+    init(context: CalculationContext, optInTimePeriod: Int, optInFastK_Period: Int, optInFastD_Period: Int, optInFastD_MAType: MovingAverageType) {
+        pipeline = StochasticPipeline(context: context, fastPeriod: optInFastK_Period,
+                                      dPeriod: optInFastD_Period, dType: optInFastD_MAType)
+        rsi = RSIKernel(context: context, optInTimePeriod: optInTimePeriod)
+        rsiLookback = context.resolvedRSILookback(optInTimePeriod)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double],
+        optInTimePeriod: Int, optInFastK_Period: Int, optInFastD_Period: Int, optInFastD_MAType: MovingAverageType, range: ClosedRange<Int>
+    ) -> STOCHRSIBatchValues {
+        var kernel = Self(context: context, optInTimePeriod: optInTimePeriod, optInFastK_Period: optInFastK_Period, optInFastD_Period: optInFastD_Period, optInFastD_MAType: optInFastD_MAType)
+        let seed = range.lowerBound - context.resolvedSTOCHRSILookback(optInTimePeriod, optInFastK_Period, optInFastD_Period, optInFastD_MAType)
+        var k: [Double] = []
+        var d: [Double] = []
+        k.reserveCapacity(range.count)
+        d.reserveCapacity(range.count)
+        for index in seed...range.upperBound {
+            if let value = kernel.update(inReal: inReal[index], index: index - seed) {
+                k.append(value.fastK)
+                d.append(value.fastD)
+            }
+        }
+        return STOCHRSIBatchValues(fastK: k, fastD: d)
+    }
+
+    func peek(inReal: Double, index: Int) -> STOCHRSIValue {
+        let rsiValue = rsi.peek(inReal: inReal, index: index)
+        let value = pipeline.peek(high: rsiValue, low: rsiValue, close: rsiValue, index: index - rsiLookback)
+        return STOCHRSIValue(fastK: value.k, fastD: value.d)
+    }
+
+    mutating func update(inReal: Double, index: Int) -> STOCHRSIValue? {
+        guard let rsiValue = rsi.update(inReal: inReal, index: index) else { return nil }
+        guard let value = pipeline.update(high: rsiValue, low: rsiValue, close: rsiValue, index: index - rsiLookback) else { return nil }
+        return STOCHRSIValue(fastK: value.k, fastD: value.d)
+    }
+}

@@ -1,0 +1,45 @@
+
+// SUM keeps the total after subtracting the outgoing bar. The reference
+// reports the value immediately before that subtraction.
+struct SUMKernel: Sendable {
+    private let period: Int
+    private var total = 0.0
+    private var ring: [Double]
+
+    init(context: CalculationContext, optInTimePeriod: Int) {
+        period = optInTimePeriod
+        ring = Array(repeating: 0, count: period)
+    }
+
+    static func batch(
+        context: CalculationContext, inReal: [Double], optInTimePeriod: Int, range: ClosedRange<Int>
+    ) -> [Double] {
+        var total = 0.0
+        var trailing = range.lowerBound - optInTimePeriod + 1
+        for index in trailing..<range.lowerBound {
+            total += inReal[index]
+        }
+        return range.map { index in
+            let output = total + inReal[index]
+            total = output - inReal[trailing]
+            trailing += 1
+            return output
+        }
+    }
+
+    func peek(inReal: Double, index: Int) -> Double {
+        total + inReal
+    }
+
+    mutating func update(inReal: Double, index: Int) -> Double? {
+        let output = total + inReal
+        ring[index % period] = inReal
+        guard index >= period - 1 else {
+            total = output
+            return nil
+        }
+        let trailing = index - period + 1
+        total = output - ring[trailing % period]
+        return output
+    }
+}
