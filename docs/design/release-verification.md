@@ -7,6 +7,19 @@ integration commit `1e695276707edac0dbeede0907ac6c963f84919a`. Verification ran
 on an Apple M5 Pro (Mac17,16), macOS 27.2.1 (26B131), Xcode 27.2 (27B52),
 Swift 6.4.2, Apple Clang 21.0.0 and CMake 4.5.1 on November 28, 2026.
 
+## First public release
+
+1. Pass the `Verify Swift package` workflow on the release candidate. It checks
+   generation, the macOS consumer and Swift tests, pinned C parity, the iOS
+   device build, and iOS simulator tests. Run the unmodified C suite and the
+   Apple silicon benchmarks below and record the candidate revision and results.
+2. Merge the verified candidate and push `v0.1.0` on the resulting `main`
+   revision. The tag workflow repeats package verification and builds a fresh
+   SwiftPM consumer using the exact version from GitHub. Reproduce the consumer
+   check with `Tools/verify-platforms.sh macos-tag 0.1.0`.
+3. After the tag checks pass, publish the GitHub release with the supported
+   platforms, SwiftPM installation instructions, and a link to this record.
+
 ## Reproduce
 
 From the Swift package root, use a checkout of the pinned revision.
@@ -46,7 +59,11 @@ DPO, FRACTAL and ICHIMOKU APIs and their independent output alignment.
 The pinned unmodified C suite passed at seed 42. Its allocation-failure test
 requires Linux and was skipped by upstream on macOS. The Swift tests passed on
 macOS and on the iOS 27.2 simulator, with 60 XCTest and 72 Swift Testing tests
-on each. A standalone arm64 macOS 13 SwiftPM consumer built and ran its public
+on each at the initial integration revision. The grouped catalog at `fa6ee66`
+passed 60 XCTest and 77 Swift Testing tests on each platform on November 29,
+2026. The pinned unmodified C suite passed again at seed 42.
+
+A standalone arm64 macOS 13 SwiftPM consumer built and ran its public
 SMA assertion. The standalone arm64 iOS device consumer linked with a verified
 iOS 16 deployment target and code signing disabled. The device check was a
 cross-build.

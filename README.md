@@ -6,6 +6,21 @@ typed Batch and Streaming Calculations, immutable calculation settings, and
 runtime discovery and invocation by upstream identifier. It builds without
 linking the C library.
 
+## Installation
+
+The package requires Swift 6.0 or later. To install the first release once
+`v0.1.0` is available, add this dependency to `Package.swift`.
+
+```swift
+.package(url: "https://github.com/ankitgoyalio/ta-lib-swift.git", exact: "0.1.0")
+```
+
+Add `.product(name: "TALib", package: "ta-lib-swift")` to your target's
+dependencies. In Xcode, add the same repository under **File → Add Package
+Dependencies** and choose the `TALib` product.
+
+## First calculation
+
 ```swift
 import TALib
 
@@ -22,4 +37,5 @@ let shift = try context.displayShift("DPO", output: "outReal", parameters: ["opt
 ```
 
 See [development tools](Tools/README.md) for reproducible generation and
-comparison with the pinned TA-Lib reference.
+comparison with the pinned TA-Lib reference. See the [release verification
+record](docs/design/release-verification.md) for platform and parity evidence.

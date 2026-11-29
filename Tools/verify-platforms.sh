@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s macos [upstream-checkout] | ios-device | ios-simulator SIMULATOR_UDID\n' "$0" >&2
+    printf 'Usage: %s macos [upstream-checkout] | macos-tag VERSION | ios-device | ios-simulator SIMULATOR_UDID\n' "$0" >&2
     exit 2
 }
 
@@ -36,9 +36,15 @@ prepare_consumer() {
     trap 'rm -rf -- "$workspace"' EXIT
     trap 'exit 1' HUP INT TERM
     consumer="$workspace/PlatformConsumer"
-    mkdir "$workspace/ta-lib-swift" "$consumer"
-    cp -R "$root/Package.swift" "$root/Sources" "$workspace/ta-lib-swift"
+    mkdir "$consumer"
     cp -R "$root/Tools/PlatformConsumer/Package.swift" "$root/Tools/PlatformConsumer/Sources" "$consumer"
+    if [ "$#" -eq 1 ]; then
+        sed -i '' "s|.package(path: \"../ta-lib-swift\")|.package(url: \"https://github.com/ankitgoyalio/ta-lib-swift.git\", exact: \"$1\")|" \
+            "$consumer/Package.swift"
+        return
+    fi
+    mkdir "$workspace/ta-lib-swift"
+    cp -R "$root/Package.swift" "$root/Sources" "$workspace/ta-lib-swift"
     check_manifest
 }
 
@@ -57,6 +63,11 @@ check_binary() {
 
 case "${1:-}" in
     macos) [ "$#" -le 2 ] || usage ;;
+    macos-tag)
+        [ "$#" -eq 2 ] || usage
+        case "$2" in *[!0-9.]*) usage ;; esac
+        printf '%s\n' "$2" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || usage
+        ;;
     ios-device) [ "$#" -eq 1 ] || usage ;;
     ios-simulator) [ "$#" -eq 2 ] && [ -n "$2" ] || usage ;;
     *) usage ;;
@@ -70,15 +81,21 @@ build_root="$root/.build/verify-platforms"
 mkdir -p "$build_root"
 
 case "$1" in
-    macos)
-        prepare_consumer
-        xcrun swift build --package-path "$consumer"
+    macos|macos-tag)
+        if [ "$1" = macos-tag ]; then
+            prepare_consumer "$2"
+        else
+            prepare_consumer
+        fi
+        xcrun swift build --package-path "$consumer" --disable-dependency-cache
         bin_dir=$(xcrun swift build --package-path "$consumer" --show-bin-path)
         check_binary "$bin_dir/PlatformConsumer" MACOS 13.0
         "$bin_dir/PlatformConsumer"
 
-        xcrun swift test --package-path "$root" --scratch-path "$build_root/macos-tests"
-        "$root/Tools/compare-upstream.sh" "${2:-$root/.build/upstream}"
+        if [ "$1" = macos ]; then
+            xcrun swift test --package-path "$root" --scratch-path "$build_root/macos-tests"
+            "$root/Tools/compare-upstream.sh" "${2:-$root/.build/upstream}"
+        fi
         ;;
     ios-device)
         prepare_consumer

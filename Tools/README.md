@@ -28,6 +28,10 @@ dependency, check the Swift tools version and platform declarations, then verify
 the linked arm64 binary's minimum OS. The macOS command runs the consumer's
 public SMA call. The iOS device command cross-builds it with code signing disabled.
 
+After pushing a release tag, run `Tools/verify-platforms.sh macos-tag 0.1.0`
+to build and run the consumer with an exact GitHub dependency in a fresh
+package directory. Pass the SwiftPM version without the `v` tag prefix.
+
 ## Generate Swift
 
 Run these commands from the package root. Generation uses Rust and Cargo (see
@@ -54,6 +58,10 @@ function identifier per line. The generator loads the pinned catalog, resolves t
 Batch and Stream bodies and validates each selected stream plan. Every run rebuilds
 the Swift catalog and regression indexes from the union. `--slice` emits only that
 slice's function files. `--check` verifies the complete union, including stale files.
+Function files are emitted under `Sources/TALib/Generated` in directories
+named for the pinned [TA-Lib function groups](https://ta-lib.org/functions/),
+with spaces removed from the group names. The shared catalog index sits at
+the root of `Generated`.
 
 The generated wrappers use shared validation, public metadata and named dynamic
 batch. Equivalent stateless Loop bodies lower directly from the analyzed IR. A

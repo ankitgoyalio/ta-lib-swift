@@ -1,0 +1,59 @@
+name: Verify Swift package
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  macos:
+    name: macOS, generation, and upstream parity
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Fetch pinned TA-Lib revision
+        run: |
+          git init .build/upstream
+          git -C .build/upstream fetch --depth 1 https://github.com/TA-Lib/ta-lib.git "$(cat Tools/upstream-revision)"
+          git -C .build/upstream checkout --detach FETCH_HEAD
+
+      - name: Check generated sources
+        run: Tools/generate-swift.sh .build/upstream --check
+
+      - name: Verify macOS and compare with TA-Lib C
+        run: Tools/verify-platforms.sh macos .build/upstream
+
+      - name: Verify the published Git tag as a SwiftPM dependency
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: Tools/verify-platforms.sh macos-tag "${RELEASE_TAG#v}"
+
+  ios:
+    name: iOS device build and simulator tests
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify the iOS 16 device build
+        run: Tools/verify-platforms.sh ios-device
+
+      - name: Run the Swift tests on iOS
+        run: |
+          xcodebuild -scheme ta-lib-swift -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' \
+            -derivedDataPath .build/verify-platforms/ios-simulator test
