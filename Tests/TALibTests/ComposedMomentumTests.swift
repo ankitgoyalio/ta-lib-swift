@@ -44,7 +44,7 @@ import Testing
     let kdj = try context.kdj(high: high, low: low, close: input,
                               slowKMAType: .default, slowDMAType: .default, range: range)
     let stochastic = try context.stoch(high: high, low: low, close: input, fastKPeriod: 9,
-                                        slowKMAType: .rma, slowDMAType: .rma, range: range)
+                                       slowKMAType: .rma, slowDMAType: .rma, range: range)
     #expect(kdj.outputOffset == range.lowerBound)
     #expect(kdj.outputOffset == stochastic.outputOffset)
     #expect(kdj.values.k.map(\.bitPattern) == stochastic.values.slowK.map(\.bitPattern))
@@ -59,8 +59,8 @@ import Testing
     let range = 331...403
     let macd = try context.macd(prices, fastPeriod: 21, slowPeriod: 8, signalPeriod: 5, range: range)
     let extended = try context.macdext(prices, fastPeriod: 21, fastMAType: .ema,
-                                      slowPeriod: 8, slowMAType: .ema, signalPeriod: 5,
-                                      signalMAType: .ema, range: range)
+                                       slowPeriod: 8, slowMAType: .ema, signalPeriod: 5,
+                                       signalMAType: .ema, range: range)
     #expect(extended.outputOffset == macd.outputOffset)
     #expect(extended.values.line.map(\.bitPattern) == macd.values.line.map(\.bitPattern))
     #expect(extended.values.signal.map(\.bitPattern) == macd.values.signal.map(\.bitPattern))

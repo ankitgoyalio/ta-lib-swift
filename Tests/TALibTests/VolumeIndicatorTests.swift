@@ -144,22 +144,22 @@ import Testing
     // TA_PVO(2, 95) and TA_PVO_OpenAndFill through bar 54, followed by
     // Peek and Update at bar 55, from the pinned C library.
     let expected: [(type: MovingAverageType, lookback: Int, first: Double, next: Double)] = [
-        (.sma,       4,  0x1.4de3295dd7d0ap+5,  0),
-        (.ema,       4,  0x1.f0661dc8afdd5p+1, -0x1.7c16e90e2421cp+6),
-        (.wma,       4,  0x1.141414141413ep+3,  0),
-        (.dema,      8, -0x1.c53bbff665a8ep+1, -0x1.6cfbde4fae255p+6),
-        (.tema,     12,  0x1.4a52c86bafdbdp+3, -0x1.89532c4b0a94bp+5),
-        (.trima,     4,  0x1.0d65f0ec014fcp+5,  0),
-        (.kama,      5,  0x1.48d8d586e050ap+7, -0x1.762195197fcfap+5),
-        (.mama,     32,  0,                    0),
-        (.t3,       24,  0x1.287525da6e567p+3, -0x1.5e4ed5ecc2afbp+6),
-        (.hma,       5,  0x1.7e3f55d11a594p+5,  0),
-        (.disabled,  0,  0,                    0),
-        (.default,   4,  0x1.f0661dc8afdd5p+1, -0x1.7c16e90e2421cp+6),
-        (.zlema,     6,  0,                   -0x1.9p+6),
-        (.rma,       4,  0x1.b93e535d0e18fp+0, -0x1.524a26c29756ap+6),
-        (.vidya,     4,  0x1.5997729fadc2ap+4,  0x1.33747ee478c7cp+5),
-        (.alma,      4,  0x1.5a49a1ba65885p+4,  0),
+        (.sma, 4, 0x1.4de3295dd7d0ap+5, 0),
+        (.ema, 4, 0x1.f0661dc8afdd5p+1, -0x1.7c16e90e2421cp+6),
+        (.wma, 4, 0x1.141414141413ep+3, 0),
+        (.dema, 8, -0x1.c53bbff665a8ep+1, -0x1.6cfbde4fae255p+6),
+        (.tema, 12, 0x1.4a52c86bafdbdp+3, -0x1.89532c4b0a94bp+5),
+        (.trima, 4, 0x1.0d65f0ec014fcp+5, 0),
+        (.kama, 5, 0x1.48d8d586e050ap+7, -0x1.762195197fcfap+5),
+        (.mama, 32, 0, 0),
+        (.t3, 24, 0x1.287525da6e567p+3, -0x1.5e4ed5ecc2afbp+6),
+        (.hma, 5, 0x1.7e3f55d11a594p+5, 0),
+        (.disabled, 0, 0, 0),
+        (.default, 4, 0x1.f0661dc8afdd5p+1, -0x1.7c16e90e2421cp+6),
+        (.zlema, 6, 0, -0x1.9p+6),
+        (.rma, 4, 0x1.b93e535d0e18fp+0, -0x1.524a26c29756ap+6),
+        (.vidya, 4, 0x1.5997729fadc2ap+4, 0x1.33747ee478c7cp+5),
+        (.alma, 4, 0x1.5a49a1ba65885p+4, 0),
     ]
     let context = CalculationContext.default
     let volume = (0..<96).map { (45..<64).contains($0) ? 0 : Double(($0 * 13) % 41) + 0.25 }

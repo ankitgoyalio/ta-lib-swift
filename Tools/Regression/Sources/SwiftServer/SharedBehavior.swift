@@ -73,7 +73,6 @@ private func verifyNonFiniteRealOptions() throws {
     }
 }
 
-
 // test_ibs.c includes a non-finite input that C passes through in batch.
 // Swift rejects that observation at its public array boundaries.
 private func verifyIBSNonFiniteHistory() throws {

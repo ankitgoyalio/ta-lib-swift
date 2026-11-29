@@ -32,6 +32,26 @@ After pushing a release tag, run `Tools/verify-platforms.sh macos-tag 0.1.0`
 to build and run the consumer with an exact GitHub dependency in a fresh
 package directory. Pass the SwiftPM version without the `v` tag prefix.
 
+## Format handwritten Swift
+
+Install the local formatter and check a checkout with these commands.
+
+```sh
+brew install swiftformat
+swiftformat --lint Package.swift Sources Tests Tools
+```
+
+Run the same command without `--lint` to apply formatting. The configuration
+uses Swift 6 and excludes the generated catalog and regression registration.
+
+To format staged Swift changes automatically when committing, enable the
+repository's pre-commit hook.
+
+```sh
+brew install git-format-staged
+git config --local core.hooksPath .githooks
+```
+
 ## Generate Swift
 
 Run these commands from the package root. Generation uses Rust and Cargo (see

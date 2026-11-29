@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+# Git clients launched outside a shell may omit Homebrew from PATH.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+if ! command -v swiftformat >/dev/null || ! command -v git-format-staged >/dev/null; then
+    printf '%s\n' 'Install the pre-commit tools with: brew install swiftformat git-format-staged' >&2
+    exit 1
+fi
+
+exec git-format-staged --formatter 'swiftformat stdin --stdin-path {}' \
+    'Package.swift' 'Sources/*.swift' 'Tests/*.swift' 'Tools/*.swift' \
+    '!Sources/TALib/Generated/*' '!Tools/Regression/Sources/SwiftServer/StreamRegistration.swift'

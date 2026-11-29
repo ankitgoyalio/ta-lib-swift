@@ -97,7 +97,6 @@ struct Parameters: Decodable {
     }
 }
 
-
 // The upstream driver ships IEEE-754 bits as concatenated 16-digit words.
 // Use the same format for the reply, preserving the sign of zero and every bit.
 struct HexSeries: Decodable {
