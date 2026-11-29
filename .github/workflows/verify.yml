@@ -14,6 +14,27 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
+  swiftformat:
+    name: SwiftFormat
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check Swift formatting
+        shell: bash
+        run: |
+          swiftformat_dir=$(mktemp -d)
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.7/swiftformat_linux.zip \
+            --output "$swiftformat_dir/swiftformat.zip"
+          printf '%s  %s\n' '819aea026e1c630f46b234ed84481e56d9eb3cfe7024cd51b1af55169c8e13bb' \
+            "$swiftformat_dir/swiftformat.zip" | sha256sum --check
+          unzip -q "$swiftformat_dir/swiftformat.zip" -d "$swiftformat_dir"
+          "$swiftformat_dir/swiftformat_linux" --lint Package.swift Sources Tests Tools --reporter github-actions-log
+
   macos:
     name: macOS, generation, and upstream parity
     runs-on: xcode-27

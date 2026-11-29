@@ -43,6 +43,7 @@ swiftformat --lint Package.swift Sources Tests Tools
 
 Run the same command without `--lint` to apply formatting. The configuration
 uses Swift 6 and excludes the generated catalog and regression registration.
+The `SwiftFormat` CI job runs the same lint check with SwiftFormat 0.64.7.
 
 To format staged Swift changes automatically when committing, enable the
 repository's pre-commit hook.
