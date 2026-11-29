@@ -41,26 +41,25 @@ materialize() {
     if [ "$check" = true ]; then
         diff -u "$2" "$1"
     else
+        mkdir -p "${2%/*}"
         cp "$1" "$2"
     fi
 }
 
 generated="$root/Sources/TALib/Generated"
 if [ "$check" = true ]; then
-    for file in "$generated/"*.swift; do
-        name=${file##*/}
-        if [ "$name" = StreamRegistration.swift ] || [ ! -f "$staging/output/$name" ]; then
+    find "$generated" -name '*.swift' -type f -print > "$staging/checked-in-files"
+    while IFS= read -r file; do
+        if [ ! -f "$staging/output/Generated/${file#"$generated/"}" ]; then
             printf 'Stale generated file: %s\n' "$file" >&2
             exit 1
         fi
-    done
+    done < "$staging/checked-in-files"
 fi
-for file in "$staging/output/"*.swift; do
-    case "${file##*/}" in
-        StreamRegistration.swift)
-            materialize "$file" "$root/Tools/Regression/Sources/SwiftServer/${file##*/}" ;;
-        *) materialize "$file" "$generated/${file##*/}" ;;
-    esac
-done
+find "$staging/output/Generated" -name '*.swift' -type f -print > "$staging/generated-files"
+while IFS= read -r file; do
+    materialize "$file" "$generated/${file#"$staging/output/Generated/"}"
+done < "$staging/generated-files"
+materialize "$staging/output/StreamRegistration.swift" "$root/Tools/Regression/Sources/SwiftServer/StreamRegistration.swift"
 materialize "$staging/output/functions.txt" "$root/Tools/Regression/functions.txt"
 materialize "$staging/output/stream_registration.inc" "$root/Tools/Regression/stream_registration.inc"

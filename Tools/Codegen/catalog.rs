@@ -43,6 +43,7 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
     let mut names = String::new();
     let mut catalog = format!("{HEADER}.\n\nextension FunctionDefinition {{\n    static let catalog: [Self] = [\n");
     let mut harness = crate::regression::Registration::new();
+    let generated = output.join("Generated");
     for (name, issue) in &manifests {
         let definition = by_name.get(name.as_str()).unwrap_or_else(|| panic!("unknown TA Function {name} in slice #{issue}"));
         let row = &rows[name];
@@ -70,10 +71,12 @@ pub fn generate(input: &Path, root: &Path, output: &Path, revision: &str, slice:
             source.push_str(definition.trim_end());
             source.push('\n');
         }
-        fs::write(output.join(format!("{name}.swift")), source).unwrap();
+        let group = generated.join(definition.group.replace(' ', ""));
+        fs::create_dir_all(&group).unwrap();
+        fs::write(group.join(format!("{name}.swift")), source).unwrap();
     }
     catalog.push_str("    ]\n}\n");
-    fs::write(output.join("FunctionDefinitions.swift"), catalog).unwrap();
+    fs::write(generated.join("FunctionDefinitions.swift"), catalog).unwrap();
     fs::write(output.join("functions.txt"), names).unwrap();
     harness.write(output);
 }
